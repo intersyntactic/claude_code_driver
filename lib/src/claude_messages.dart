@@ -187,10 +187,11 @@ List<ClaudeMessage> messagesOf(List<ModelTurn> turns) {
   return messages;
 }
 
-/// The text block after a message's last tool result. Claude Code ends each
-/// request with a note the API folds into the message before it; without
-/// this block the note lands inside the tool result, whose bytes then differ
-/// on the next step, and the prompt cache stops there.
+/// The text block after a message's last tool result. Claude Code follows
+/// the last message, the one being answered, with a system note (tokens
+/// left, the date). On the next step that message is no longer last and
+/// has no note after it. Without this block that difference would land in
+/// the tool result's own bytes, and the prompt cache would stop there.
 const endOfToolResultsLine = '[end of tool results]';
 
 /// The one line written to Claude Code's stdin for [message], the [index]th
