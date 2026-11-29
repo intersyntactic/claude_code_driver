@@ -10,6 +10,12 @@ It is named for what it runs: the Claude Code agent, with its own tools,
 config dir and a seat licensed to one person. A call by API key would be a
 driver of its own.
 
+Much of what follows rests on how Claude Code was seen to behave. Every
+experiment behind it, with its probe, its raw output and how sure it is, is
+in
+[experiments/experimental-results.md](https://github.com/intersyntactic/claude_code_driver/blob/main/experiments/experimental-results.md)
+in the repository.
+
 ## No tool ever runs here
 
 `claude -p` is an agent with built-in tools. A call may offer the model

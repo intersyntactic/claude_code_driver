@@ -1,0 +1,3 @@
+step 1 (1676ms): PROPOSED [fetch_page{"url":"https://e.x/b"}] text="" usage={input: 2, cacheRead: 527, output: 62, cacheCreation: 366, contextWindow: null}
+step 2 (1463ms): PROPOSED [read_note{"name":"zebra"}] text="" usage={input: 2, cacheRead: 527, output: 56, cacheCreation: 462, contextWindow: null}
+step 3 (2007ms): FinishedReply "The note named "zebra" says that zebras sleep standing up." usage={input: 2, cacheRead: 950, output: 91, cacheCreation: 130, contextWindow: 1000000}

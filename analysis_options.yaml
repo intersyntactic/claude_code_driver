@@ -3,6 +3,10 @@ include: package:lints/recommended.yaml
 # Strict: an implicit `dynamic` -- a cast that is not written, a generic left
 # raw, a type the compiler had to give up on -- is an error, not a silence.
 analyzer:
+  # Kept as the record of an 18 Nov experiment; written against the
+  # pre-0.6.0 service.dart, so they no longer build.
+  exclude:
+    - experiments/cross_version_socket_roundtrip/**
   language:
     strict-casts: true
     strict-inference: true

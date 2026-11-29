@@ -1,0 +1,8 @@
+round 1
+step 1 (1552ms): PROPOSED [fetch_page{"url":"https://e.x/b"}] text="" usage={input: 2, cacheRead: 527, output: 62, cacheCreation: 366, contextWindow: null}
+step 2 (2083ms): PROPOSED [read_note{"name":"zebra"}] text="" usage={input: 2, cacheRead: 527, output: 165, cacheCreation: 462, contextWindow: null}
+step 3 (1315ms): FinishedReply "Fetching https://e.x/b pointed to a note named "zebra," and that note says "Zebras sleep standing up."" usage={input: 2, cacheRead: 950, output: 41, cacheCreation: 130, contextWindow: 1000000}
+round 2
+step 1 (1529ms): PROPOSED [fetch_page{"url":"https://e.x/b"}] text="" usage={input: 2, cacheRead: 893, output: 62, cacheCreation: 0, contextWindow: 1000000}
+step 2 (1437ms): PROPOSED [read_note{"name":"zebra"}] text="" usage={input: 2, cacheRead: 989, output: 56, cacheCreation: 0, contextWindow: 1000000}
+step 3 (1270ms): FinishedReply "Zebras sleep standing up." usage={input: 2, cacheRead: 1080, output: 13, cacheCreation: 0, contextWindow: 1000000}

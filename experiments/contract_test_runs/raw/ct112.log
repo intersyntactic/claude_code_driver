@@ -1,0 +1,12 @@
+00:00 +0: loading test/claude_code_contract_test.dart
+Warning: A tag was used that wasn't specified in dart_test.yaml.
+  claude was used in the suite itself
+
+00:00 +0: a first turn reaches the model as one user turn
+00:00 +1: earlier turns reach the model as real turns, each its own whatever its content says
+00:01 +2: a long conversation reaches the model whole and in order
+00:02 +3: tool calls and their results reach the model as real blocks, the open call too, and nothing reads as interrupted
+00:03 +4: the model is offered exactly the caller's tools
+00:04 +5: a reply that calls tools comes back as a proposal, with nothing run and the model asked once
+00:05 +6: a call to a tool that was not offered stops partway
+00:06 +7: All tests passed!

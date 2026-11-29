@@ -1,0 +1,17 @@
+name: claude_code_driver_probes
+description: Programs that probe how Claude Code behaves, for claude_code_driver's experiments.
+publish_to: none
+
+environment:
+  sdk: ^3.13.0
+
+dependencies:
+  checked_json: ^0.4.0
+  is_claude_code_driver:
+    path: ../..
+  is_model_vocabulary: ^0.5.0
+  is_outcome_vocabulary: ^0.1.0
+  is_unix_socket_user_check: ^0.2.1
+
+dev_dependencies:
+  lints: ^6.1.0

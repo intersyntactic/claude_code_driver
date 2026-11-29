@@ -1,0 +1,75 @@
+{
+  "system": "You are an agent. Use the tools. Never guess.",
+  "model": "claude-haiku-5-5",
+  "tools": [
+    {
+      "name": "read_note",
+      "description": "Read the note with this name.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      }
+    }
+  ],
+  "transcript": [],
+  "stdin": [
+    {
+      "type": "user",
+      "shouldQuery": false,
+      "message": {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "[conversation begins]"
+          }
+        ]
+      }
+    },
+    {
+      "type": "user",
+      "shouldQuery": false,
+      "message": {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "Read note A and tell me what it says."
+          }
+        ]
+      }
+    },
+    {
+      "type": "assistant",
+      "message": {
+        "id": "msg_turn_1",
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "Note A says hello."
+          }
+        ]
+      }
+    },
+    {
+      "type": "user",
+      "message": {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "Now read note B."
+          }
+        ]
+      }
+    }
+  ]
+}
