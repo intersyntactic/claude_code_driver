@@ -1,0 +1,125 @@
+{
+  "system": "You are an agent. Use the tools to do the task. Never guess what a page or note says.",
+  "model": "claude-haiku-5-5",
+  "tools": [
+    {
+      "name": "fetch_page",
+      "description": "Fetch a web page and return its text.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ]
+      }
+    },
+    {
+      "name": "read_note",
+      "description": "Read the note with this name.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      }
+    }
+  ],
+  "transcript": [],
+  "stdin": [
+    {
+      "type": "user",
+      "shouldQuery": false,
+      "message": {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "Fetch https://e.x/a and then https://e.x/b. Page b names a note: read that note and tell me what it says."
+          }
+        ]
+      }
+    },
+    {
+      "type": "assistant",
+      "message": {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "Fetching page a."
+          },
+          {
+            "type": "tool_use",
+            "id": "toolu_01A",
+            "name": "web.fetch",
+            "input": {
+              "url": "https://e.x/a"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "user",
+      "shouldQuery": false,
+      "message": {
+        "role": "user",
+        "content": [
+          {
+            "type": "tool_result",
+            "tool_use_id": "toolu_01A",
+            "content": [
+              {
+                "type": "text",
+                "text": "[tool ran]\nNothing here. Go to page b."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "assistant",
+      "message": {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "toolu_01B",
+            "name": "mcp__standin__fetch_page",
+            "input": {
+              "url": "https://e.x/b"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "user",
+      "message": {
+        "role": "user",
+        "content": [
+          {
+            "type": "tool_result",
+            "tool_use_id": "toolu_01B",
+            "content": [
+              {
+                "type": "text",
+                "text": "[tool ran]\nThe note you want is named zebra."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

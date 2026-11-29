@@ -1,0 +1,15 @@
+00:00 +0: loading test/claude_code_driver_test.dart
+00:00 +0: a call whose input names a key twice stops partway, saying so
+00:00 +0 -1: a call whose input names a key twice stops partway, saying so [E]
+  not StoppedPartway with nothing done: Instance of 'Ran<ModelReply>'
+  package:matcher                          fail
+  test/claude_code_driver_test.dart 48:10  main.stopped
+  test/claude_code_driver_test.dart 497:9  main.<fn>
+  
+00:00 +0 -1: Some tests failed.
+
+Failing tests:
+  test/claude_code_driver_test.dart: a call whose input names a key twice stops partway, saying so
+
+Consider enabling the flag chain-stack-traces to receive more detailed exceptions.
+For example, 'dart test --chain-stack-traces'.

@@ -1,0 +1,222 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:claude_code_driver_probes/probe_switches.dart';
+import 'package:claude_code_driver_probes/stand_in_mcp_server.dart';
+
+/// `replay_scenario <scenario.json> <out.jsonl> <claude>`: runs claude the
+/// way the driver does (the SDK stand-in MCP server, permission prompts on
+/// stdio and never answered, `ENABLE_TOOL_SEARCH=false`), plants the
+/// scenario's transcript, writes its stdin lines, and kills claude at the
+/// first `message_stop` or the last user line's `result`. Raw stdout goes
+/// to `<out.jsonl>`.
+///
+/// Scenario: `{"system", "model", "tools": [{name, description,
+/// inputSchema}], "transcript": [{"role", "content"}] (may be empty),
+/// "stdin": [line objects]}`.
+///
+/// Environment: PORT sends claude to a stand-in API on that port, otherwise
+/// the real one with the setup token in T. WORK is a fixed working folder
+/// shared by every run. PASS_ENV=A,B copies those variables to claude. The
+/// switches STEP, STATUS and OLD are in [ProbeSwitch]; with OLD, `<claude>`
+/// may be `node` with cli.js in CLIJS.
+Future<void> main(List<String> args) async {
+  final (:system, :model, :tools, :transcript, :stdinLines) = scenarioFromJson(
+    jsonDecode(File(args[0]).readAsStringSync()),
+  );
+  final out = File(args[1]).openWrite();
+  final claude = args[2];
+  final env = Platform.environment;
+  final port = env['PORT'];
+  final dir = await Directory.systemTemp.createTemp('histprobe');
+  final config = await Directory('${dir.path}/home/.claude')
+      .create(recursive: true);
+  final work = await Directory(env['WORK'] ?? '${dir.path}/w')
+      .create(recursive: true);
+  await File('${dir.path}/system-prompt').writeAsString(system);
+
+  String? session;
+  if (transcript.isNotEmpty) {
+    session = '11111111-2222-4333-8444-555555555555';
+    final project = (await work.resolveSymbolicLinks()).replaceAll(
+      RegExp('[^A-Za-z0-9]'),
+      '-',
+    );
+    final ts = DateTime.now().toUtc().toIso8601String();
+    String id(int i) =>
+        '00000000-0000-4000-8000-${i.toRadixString(16).padLeft(12, '0')}';
+    final lines = [
+      for (final (i, (:role, :content)) in transcript.indexed)
+        jsonEncode({
+          'type': role,
+          'uuid': id(i),
+          'parentUuid': i == 0 ? null : id(i - 1),
+          'sessionId': session,
+          'timestamp': ts,
+          'message': {'role': role, 'content': content},
+        }),
+    ];
+    final file = File('${config.path}/projects/$project/$session.jsonl');
+    await file.parent.create(recursive: true);
+    await file.writeAsString('${lines.join('\n')}\n');
+  }
+
+  final p = await Process.start(
+    claude,
+    [
+      ?env['CLIJS'],
+      '-p',
+      '--tools',
+      '',
+      if (!ProbeSwitch.old.isOn) ...['--restricted', '--safe-mode'],
+      '--strict-mcp-config',
+      '--mcp-config',
+      standInMcpConfig,
+      '--setting-sources',
+      '',
+      '--disable-slash-commands',
+      '--no-session-persistence',
+      '--input-format',
+      'stream-json',
+      '--output-format',
+      'stream-json',
+      '--verbose',
+      '--include-partial-messages',
+      '--model',
+      model,
+      '--system-prompt-file',
+      '${dir.path}/system-prompt',
+      '--permission-prompt-tool',
+      'stdio',
+      if (session != null) ...['--resume', session],
+    ],
+    workingDirectory: work.path,
+    environment: {
+      'PATH': '/usr/bin:/bin:/opt/homebrew/bin',
+      'HOME': '${dir.path}/home',
+      'CLAUDE_CONFIG_DIR': config.path,
+      'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC': '1',
+      'DISABLE_AUTO_COMPACT': '1',
+      'ENABLE_TOOL_SEARCH': 'false',
+      for (final name in (env['PASS_ENV'] ?? '').split(',')) name: ?env[name],
+      if (port != null) ...{
+        'ANTHROPIC_BASE_URL': 'http://127.0.0.1:$port',
+        'ANTHROPIC_API_KEY': 'sk-fake',
+      } else
+        'CLAUDE_CODE_OAUTH_TOKEN': env['T']!,
+    },
+    includeParentEnvironment: false,
+  );
+  void send(Object m) => p.stdin.writeln(jsonEncode(m));
+
+  final done = Completer<void>();
+  var stopped = false;
+  var results = 0;
+  final userLines = [
+    for (final l in stdinLines)
+      if (l case {'type': 'user'}) l,
+  ].length;
+  p.stdout.transform(utf8.decoder).transform(const LineSplitter()).listen((
+    line,
+  ) {
+    out.writeln(line);
+    final Object? e;
+    try {
+      e = jsonDecode(line);
+    } on FormatException {
+      return;
+    }
+    if (controlResponseFor(e, tools) case final response?) send(response);
+    // A user line with shouldQuery false is acknowledged by a result of no
+    // turns, so only the last user line's result ends the run.
+    if (e case {'type': 'result'}) results++;
+    final end = switch (e) {
+      {'type': 'stream_event', 'event': {'type': 'message_stop'}} => true,
+      {'type': 'result'} => results >= userLines,
+      _ => false,
+    };
+    if (!stopped && end) {
+      stopped = true;
+      p.kill(ProcessSignal.sigkill);
+    }
+  }, onDone: done.complete);
+  p.stderr.transform(utf8.decoder).listen((s) => out.writeln('STDERR $s'));
+
+  await Future<void>.delayed(const Duration(seconds: 2));
+  if (ProbeSwitch.status.isOn) {
+    send({
+      'type': 'control_request',
+      'request_id': 'status1',
+      'request': {'subtype': 'mcp_status'},
+    });
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+  }
+  final writing = Stopwatch()..start();
+  for (final line in stdinLines) {
+    final before = results;
+    send(line);
+    final appendOnly = switch (line) {
+      {'type': 'user', 'shouldQuery': false} => true,
+      _ => false,
+    };
+    if (ProbeSwitch.step.isOn && appendOnly) {
+      while (results == before) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+    }
+  }
+  out.writeln('WROTE ${writing.elapsedMilliseconds} ms');
+  await done.future.timeout(
+    const Duration(seconds: 90),
+    onTimeout: () => p.kill(ProcessSignal.sigkill),
+  );
+  out.writeln('EXIT ${await p.exitCode}');
+  await out.close();
+  await dir.delete(recursive: true);
+}
+
+/// One scenario file, read once.
+typedef Scenario = ({
+  String system,
+  String model,
+  List<Object?> tools,
+  List<({String role, Object? content})> transcript,
+  List<Object> stdinLines,
+});
+
+/// [json] as a scenario; a missing or ill-typed field is a [FormatException].
+Scenario scenarioFromJson(Object? json) => switch (json) {
+  {
+        'system': final String system,
+        'tools': final List<Object?> tools,
+        'transcript': final List<Object?> transcript,
+        'stdin': final List<Object?> stdin,
+      } &&
+      final Map<String, Object?> all =>
+    (
+      system: system,
+      model: switch (all['model']) {
+        final String m => m,
+        _ => 'claude-haiku-5-5',
+      },
+      tools: tools,
+      transcript: [
+        for (final e in transcript)
+          switch (e) {
+            {'role': final String role, 'content': final Object? content} => (
+              role: role,
+              content: content,
+            ),
+            _ => throw FormatException('a transcript entry: $e'),
+          },
+      ],
+      stdinLines: [
+        for (final l in stdin)
+          l ?? (throw const FormatException('a null stdin line')),
+      ],
+    ),
+  _ => throw const FormatException(
+    'a scenario needs system, tools, transcript and stdin',
+  ),
+};
