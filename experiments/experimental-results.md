@@ -81,7 +81,7 @@ An experiment whose code or raw output survived has a folder here. The folder ho
 | 34 | binary_settings_search | 29 Nov | 2.1.326 | no setting removes the date note | reported |
 | 35 | [duplicate_key_tool_input](duplicate_key_tool_input/) | 28 Nov | (driver) | the driver kept the last of two repeated keys | raw |
 | 36 | [contract_test_runs](contract_test_runs/) | 24–25 Nov | 2.1.112, 2.1.325, 2.1.326 | the contract test passes 7 of 7 | raw |
-| 37 | [claude_code_note_placement](claude_code_note_placement/) | 29 Nov | 2.1.326 | where the two system notes go, and a fix for step 2 | raw |
+| 37 | [claude_code_note_placement](claude_code_note_placement/) | 29–30 Nov | 2.1.326 | where the two system notes go; an opening pair makes step 2 read 790 from the cache instead of 0 | raw |
 
 ## The experiments
 
@@ -401,6 +401,7 @@ An experiment whose code or raw output survived has a folder here. The folder ho
     - round 1 read 527, 527 and 950 from the cache, with `contextWindow` null on the tool steps;
     - round 2 read 893, 989 and 1080, newly cached nothing, and reported a window of 1,000,000 on every step.
   - A 28 Nov run on driver 0.12.0 stopped at step 1, because the seat had hit its weekly limit.
+  - On 30 Nov, driver 0.12.0 gave the 27 Nov numbers exactly. Round 1 read 0, 527 and 950 from the cache and wrote 893, 462 and 130. Round 2 read 893, 989 and 1080 and wrote nothing.
 - **Driver:** https://github.com/intersyntactic/claude_code_driver/pull/27, https://github.com/intersyntactic/claude_code_driver/pull/30 and https://github.com/intersyntactic/claude_code_driver/pull/31
 - **Raw.**
 
@@ -453,16 +454,25 @@ An experiment whose code or raw output survived has a folder here. The folder ho
   - At step 1 those are the same message, so the two notes are adjacent and merge into one block, which carries the cache mark. From step 2 on they're apart.
   - A single opening user message doesn't fix it: it merges with the first real one.
   - An opening user message plus an assistant reply does fix it. Step 1 and step 2 then share the system prompt, the tools and their first four messages, byte for byte.
-- **Not yet known:** real cache numbers, which need a real seat.
+- **Real API, 30 Nov, seat 1, Haiku 5.5.** The same four scenarios, replayed with `replay_scenario` and no PORT:
+
+  | scenario | read from cache | written to cache |
+  |---|---|---|
+  | s1: plain, step 1 | 0 | 813 |
+  | s2: plain, step 2 | 0 | 831 |
+  | p1: with the opening pair, step 1 | 0 | 829 |
+  | p2: with the opening pair, step 2 | 790 | 56 |
+
+  With the pair, step 2 reuses all of step 1 apart from the trailing date note. So the server reuses an earlier request's cached work up to the first changed block, even though that request's cache mark sat further on.
+- **Unexplained:** plain s2 read 0, where the tool loop's step 2 reads 527, its system prompt and tools (experiment 31). This scenario's system prompt and tools are smaller, and may fall under a minimum the cache will reuse on its own. That's a guess, not checked.
 - **Driver:** not built yet; Nick's call.
-- **Raw.**
+- **Raw.** The real runs are `raw/real_<case>.out.jsonl`.
 
 ## Never run
 
 - Searching the 2.1.326 binary for runtime feature flags that could change how `shouldQuery` behaves under a pinned version.
 - Whether `INTERSYNTACTIC_MODEL_SEAT_1` is the same account as CAM's seat.
 - Real calls and the memory of a kept `claude` on enspyr-syd.
-- Real cache numbers for experiment 37's fix.
 - Whether claude has its own timeout on `can_use_tool`.
 - The rest of the ~70 control requests.
 - Which built-in plugins load under the driver's flags on 2.1.326.

@@ -8,3 +8,4 @@ The probe is [`../probes/bin/tool_loop_through_driver.dart`](../probes/bin/tool_
 |---|---|
 | `loop2.log` | 27 Nov, ROUNDS=2. Round 1 read 527, 527 and 950 from the cache; round 2 read 893, 989 and 1080 and newly cached nothing |
 | `loop_2026-11-28_weekly_limit.log` | 28 Nov, driver 0.12.0. It stopped at step 1: the seat had hit its weekly limit |
+| `loop_2026-11-30_baseline.log` | 30 Nov, driver 0.12.0, ROUNDS=2. The 27 Nov numbers again: round 1 step 2 reads only 527 |
