@@ -18,7 +18,9 @@ import 'package:claude_code_driver_probes/stand_in_mcp_server.dart';
 ///
 /// Environment: PORT sends claude to a stand-in API on that port, otherwise
 /// the real one with the setup token in T. WORK is a fixed working folder
-/// shared by every run. PASS_ENV=A,B copies those variables to claude. The
+/// shared by every run. PASS_ENV=A,B copies those variables to claude.
+/// MCP_CONFIG replaces the `--mcp-config` JSON; its server must still be
+/// the SDK server [standInServerName], which this program answers. The
 /// switches STEP, STATUS and OLD are in [ProbeSwitch]; with OLD, `<claude>`
 /// may be `node` with cli.js in CLIJS.
 Future<void> main(List<String> args) async {
@@ -72,7 +74,7 @@ Future<void> main(List<String> args) async {
       if (!ProbeSwitch.old.isOn) ...['--restricted', '--safe-mode'],
       '--strict-mcp-config',
       '--mcp-config',
-      standInMcpConfig,
+      env['MCP_CONFIG'] ?? standInMcpConfig,
       '--setting-sources',
       '',
       '--disable-slash-commands',
@@ -110,6 +112,24 @@ Future<void> main(List<String> args) async {
   );
   void send(Object m) => p.stdin.writeln(jsonEncode(m));
 
+  // LATE_TOOLS names a JSON file of tools that join the stand-in's list
+  // after stdin line LATE_AFTER (from 0), when the server tells claude its
+  // list changed.
+  final lateTools = switch (env['LATE_TOOLS']) {
+    final String path => switch (jsonDecode(File(path).readAsStringSync())) {
+      final List<Object?> late => late,
+      _ => throw const FormatException('LATE_TOOLS is not a JSON list'),
+    },
+    null => const <Object?>[],
+  };
+  final lateAfter = int.tryParse(env['LATE_AFTER'] ?? '');
+  var listed = tools;
+  // STOP_AFTER=n keeps claude running until its nth model reply, so a
+  // scenario can ask more than once; each user line then waits for its
+  // result before the next line goes.
+  final stopAfter = int.tryParse(env['STOP_AFTER'] ?? '') ?? 1;
+  var replies = 0;
+
   final done = Completer<void>();
   var stopped = false;
   var results = 0;
@@ -127,12 +147,13 @@ Future<void> main(List<String> args) async {
     } on FormatException {
       return;
     }
-    if (controlResponseFor(e, tools) case final response?) send(response);
+    if (controlResponseFor(e, listed) case final response?) send(response);
     // A user line with shouldQuery false is acknowledged by a result of no
     // turns, so only the last user line's result ends the run.
     if (e case {'type': 'result'}) results++;
     final end = switch (e) {
-      {'type': 'stream_event', 'event': {'type': 'message_stop'}} => true,
+      {'type': 'stream_event', 'event': {'type': 'message_stop'}} =>
+        ++replies >= stopAfter,
       {'type': 'result'} => results >= userLines,
       _ => false,
     };
@@ -153,17 +174,26 @@ Future<void> main(List<String> args) async {
     await Future<void>.delayed(const Duration(milliseconds: 500));
   }
   final writing = Stopwatch()..start();
-  for (final line in stdinLines) {
+  for (final (i, line) in stdinLines.indexed) {
     final before = results;
     send(line);
     final appendOnly = switch (line) {
       {'type': 'user', 'shouldQuery': false} => true,
       _ => false,
     };
-    if (ProbeSwitch.step.isOn && appendOnly) {
-      while (results == before) {
+    final isUser = switch (line) {
+      {'type': 'user'} => true,
+      _ => false,
+    };
+    if (ProbeSwitch.step.isOn && appendOnly || stopAfter > 1 && isUser) {
+      while (results == before && !stopped) {
         await Future<void>.delayed(const Duration(milliseconds: 20));
       }
+    }
+    if (i == lateAfter) {
+      listed = [...tools, ...lateTools];
+      send(toolsListChanged);
+      await Future<void>.delayed(const Duration(milliseconds: 500));
     }
   }
   out.writeln('WROTE ${writing.elapsedMilliseconds} ms');
