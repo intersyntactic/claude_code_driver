@@ -35,8 +35,9 @@ import 'credential.dart';
 /// `claude`'s stdin as real messages ([messagesOf]), all but the last only
 /// appended, one at a time, so the model reads them exactly as given and in
 /// order.
-/// The `systemPrompt` goes to `--system-prompt-file` as its UTF-8 bytes;
-/// the command line is [arguments]. No turn names a model, so the model is
+/// The `systemPrompt` goes to `--system-prompt-file` as its UTF-8 bytes,
+/// followed by a blank line and [aboutClaudeCode]; the command line is
+/// [arguments]. No turn names a model, so the model is
 /// only ever the one decided.
 ///
 /// The logbook holds what was given to `claude -p`, not the exact wire to
@@ -115,7 +116,7 @@ final class ClaudeCodeDriver {
       SocketUserCheck.only(caller, reader: socketUserReader),
       socket,
       server,
-      await Directory.systemTemp.createTemp('claude-code-driver-work'),
+      await Directory.systemTemp.createTemp(workingFolderPrefix),
     );
     driver._server.listen(driver._serve);
     return driver;
@@ -173,6 +174,20 @@ final class ClaudeCodeDriver {
   /// the prompt cache matches on. With every tool off, nothing is written
   /// here.
   final Directory _work;
+
+  /// How [_work]'s name starts. Claude Code tells the model this path, so
+  /// the name says what the folder is to the model, not which program made
+  /// it.
+  static const workingFolderPrefix = 'empty-folder-no-tool-can-reach-';
+
+  /// What the driver adds after the system prompt it is given: what is
+  /// true of a call carried by Claude Code, which no other route shares.
+  static const aboutClaudeCode =
+      'This call is carried by Claude Code, run with all of its own tools '
+      'turned off. The line saying you are a Claude agent built on '
+      "Anthropic's Claude Agent SDK comes from Claude Code. Its notes about "
+      'a working directory, shell and operating system describe the machine '
+      'Claude Code runs on, which you cannot use.';
 
   static void _silent(String _) {}
 
@@ -514,7 +529,10 @@ final class ClaudeCodeDriver {
       // A file, not an argument: an argument is readable by every user on
       // the box in `ps`, and Linux caps one at 128 KiB.
       final systemPromptFile = File('${scratch.path}/system-prompt');
-      await systemPromptFile.writeAsString(systemPrompt, flush: true);
+      await systemPromptFile.writeAsString(
+        '$systemPrompt\n\n$aboutClaudeCode',
+        flush: true,
+      );
       final process = await Process.start(
         _claude,
         arguments(model, _flags, systemPromptFile: systemPromptFile.path),

@@ -85,7 +85,8 @@ claude -p --tools "" --restricted --safe-mode --strict-mcp-config \
 
 What the airlock approves is `model`, `systemPrompt` and `request`, each
 passed verbatim, and the rest of the command line is a constant of this
-driver's commit.
+driver's commit. So is the one paragraph added after the system prompt
+(below).
 
 ## One call
 
@@ -101,8 +102,20 @@ driver's commit.
   every tool off, nothing is written there.
 - **Nothing of the driver's own environment** but `PATH`. The seat's token
   goes in as `CLAUDE_CODE_OAUTH_TOKEN`, readable only by the driver's user.
-- **The approved bytes, verbatim.** `systemPrompt` goes to
-  `--system-prompt-file` as the UTF-8 encoding of the string. The system
+- **The approved bytes, verbatim, then one fixed paragraph.**
+  `systemPrompt` goes to `--system-prompt-file` as the UTF-8 encoding of
+  the string, followed by a blank line and this paragraph, which only a
+  call carried by Claude Code needs:
+
+  > This call is carried by Claude Code, run with all of its own tools
+  > turned off. The line saying you are a Claude agent built on
+  > Anthropic's Claude Agent SDK comes from Claude Code. Its notes about a
+  > working directory, shell and operating system describe the machine
+  > Claude Code runs on, which you cannot use.
+
+  Claude Code puts its own identity line before the file, and adds notes
+  of its own to the conversation; the paragraph says where they come
+  from. The logbook holds the system prompt without it. The system
   prompt is a file rather than an argument, since an argument is visible to
   every user in `ps` and Linux caps one at 128 KiB.
 - **The request** takes one of two shapes. Either is_model_vocabulary's
