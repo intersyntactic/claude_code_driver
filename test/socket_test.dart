@@ -32,7 +32,10 @@ void main() {
     expect((outcome as Ran<ModelReply>).output.text, 'hello');
     expect([for (final p in reported) p.text], ['hel', 'lo']);
     expect(fake.sentTurns, ['hello']);
-    expect(fake.noted('system-prompt'), 'You are Cam.');
+    expect(
+      fake.noted('system-prompt'),
+      'You are Cam.\n\n${ClaudeCodeDriver.aboutClaudeCode}',
+    );
   });
 
   test('carries a refusal back across the socket', () async {

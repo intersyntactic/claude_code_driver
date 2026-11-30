@@ -75,7 +75,8 @@ void main() {
   String withTools(List<ModelTurn> turns) =>
       ModelRequest(tools: [fetch], turns: turns).encode();
 
-  test('hands claude the exact UTF-8 bytes, trimming nothing', () async {
+  test('hands claude the exact UTF-8 bytes, trimming nothing, then the '
+      'paragraph about Claude Code', () async {
     // Whitespace at both ends, CRLF, a BOM, a NUL and non-ASCII: anything a
     // trim or re-encode would change.
     const systemPrompt = '﻿\n  You are Cam.\r\n\t\x00 “é” \u{1F600}  \n\n';
@@ -89,7 +90,7 @@ void main() {
     );
     expect(
       File('${fake.notes.path}/system-prompt').readAsBytesSync(),
-      utf8.encode(systemPrompt),
+      utf8.encode('$systemPrompt\n\n${ClaudeCodeDriver.aboutClaudeCode}'),
     );
     expect(
       [for (final t in fake.sentTurns) utf8.encode(t)],
@@ -791,7 +792,10 @@ void main() {
     expect(args, isNot(contains('You are Cam.')));
 
     expect(fake.sentTurns, [content]);
-    expect(fake.noted('system-prompt'), 'You are Cam.');
+    expect(
+      fake.noted('system-prompt'),
+      'You are Cam.\n\n${ClaudeCodeDriver.aboutClaudeCode}',
+    );
 
     final env =
         {

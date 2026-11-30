@@ -3,6 +3,7 @@
 ## 0.12.1
 
 - `claude` now runs in a folder named `empty-folder-no-tool-can-reach-…`, where it was `claude-code-driver-work…`. Claude Code puts this path in a note it adds to the conversation, along with the platform, shell and OS. The new name tells the model what the folder is, not which program made it. Nothing on the wire changes.
+- The system prompt file now holds the approved system prompt, then a blank line, then one fixed paragraph (`ClaudeCodeDriver.aboutClaudeCode`). The paragraph tells the model that Claude Code carries the call with its own tools off, that the Agent SDK identity line comes from Claude Code, and that Claude Code's notes about a working directory, shell and OS describe a machine the model can't use. The general prompt, which goes to every model, stays in agent_loop. The logbook still holds the approved prompt without the paragraph.
 
 ## 0.12.0
 
