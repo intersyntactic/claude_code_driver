@@ -115,7 +115,7 @@ final class ClaudeCodeDriver {
       SocketUserCheck.only(caller, reader: socketUserReader),
       socket,
       server,
-      await Directory.systemTemp.createTemp('claude-code-driver-work'),
+      await Directory.systemTemp.createTemp(workingFolderPrefix),
     );
     driver._server.listen(driver._serve);
     return driver;
@@ -173,6 +173,11 @@ final class ClaudeCodeDriver {
   /// the prompt cache matches on. With every tool off, nothing is written
   /// here.
   final Directory _work;
+
+  /// How [_work]'s name starts. Claude Code tells the model this path, so
+  /// the name says what the folder is to the model, not which program made
+  /// it.
+  static const workingFolderPrefix = 'empty-folder-no-tool-can-reach-';
 
   static void _silent(String _) {}
 

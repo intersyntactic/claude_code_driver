@@ -832,6 +832,11 @@ void main() {
       }
       expect(cwds.toSet(), hasLength(1));
       expect(Directory(cwds.first).existsSync(), isFalse);
+      // Claude Code tells the model this path.
+      expect(
+        cwds.first.split('/').last,
+        startsWith('empty-folder-no-tool-can-reach-'),
+      );
     },
   );
 

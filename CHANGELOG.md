@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.1
+
+- `claude` now runs in a folder named `empty-folder-no-tool-can-reach-…`, where it was `claude-code-driver-work…`. Claude Code puts this path in a note it adds to the conversation, along with the platform, shell and OS. The new name tells the model what the folder is, not which program made it. Nothing on the wire changes.
+
 ## 0.12.0
 
 - Breaking: no longer depends on is_effects, which has been split into vocabularies. The driver depends on is_outcome_vocabulary ^0.1.0 (`Outcome`, `ProgramMessage`) and is_model_vocabulary ^0.5.0 (`ModelCall`, `ReplyArriving`, the model names) instead. The JSON on the socket is unchanged: a reply still streams as `{"kind":"reported","progress":{"kind":"replyArriving","text":…}}` and ends with one `finished` line.
