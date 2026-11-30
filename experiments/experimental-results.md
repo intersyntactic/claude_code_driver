@@ -466,7 +466,9 @@ An experiment whose code or raw output survived has a folder here. The folder ho
 
   With the pair, step 2 reuses all of step 1 apart from the trailing date note. So the server reuses an earlier request's cached work up to the first changed block, even though that request's cache mark sat further on.
 - **Unexplained:** plain s2 read 0, where the tool loop's step 2 reads 527, its system prompt and tools (experiment 31). This scenario's system prompt and tools are smaller, and may fall under a minimum the cache will reuse on its own. That's a guess, not checked.
-- **Driver:** not built yet; Nick's call.
+- **How often it happens:** once per conversation, not every step. In [growing_history_step2_cache_miss](growing_history_step2_cache_miss/)'s `raw/api.jsonl`, messages 0–3 hash differently at step 1 (`026e02c8e998`) than at steps 2 and 3, which hash alike (`80e95e4c7911`). At step 1 the environment note is merged with the tokens-and-date note (1,037 characters). From step 2 on it stands alone (891 characters) and stays that way. Step 2 still reuses the system prompt and tools. It re-writes only the first user message and the environment note, which at a one-sentence opening is a few hundred tokens per conversation.
+- **The cache lasts an hour on a seat.** On 30 Nov, three real calls on seat 1's setup token each wrote their cache as `ephemeral_1h_input_tokens` and none as 5m. Claude Code 2.1.326 asks for 1h for a subscriber on the `sdk` path, unless it's in overage or a server flag sends that model to 5m. The stand-in API's runs ask for 5m only because its sign-in isn't a subscriber.
+- **Driver:** not built, and won't be (Nick, 30 Nov). The miss costs a few hundred tokens once per conversation. The fix would open every conversation with an exchange that never happened, and the driver doesn't tell the model things that aren't so.
 - **Raw.** The real runs are `raw/real_<case>.out.jsonl`.
 
 ### 38. claude_code_named_tool_deferral

@@ -35,3 +35,7 @@ jq '.body|fromjson|.messages' <out>/<tag>.api.jsonl
 ```
 
 The stand-in API can't report cache hits. On 30 Nov the same scenarios were replayed against the real API (no PORT, a seat's setup token in T); the outputs are `raw/real_<case>.out.jsonl`. With the opening pair, step 2 read 790 from the cache and wrote 56; without it, step 2 read 0. Read the numbers from each output's `message_start` usage.
+
+## What it costs
+
+The split happens once per conversation: from step 2 on, the environment note stays apart, so steps 2, 3 and onward match each other. Each conversation re-writes its first user message and the environment note once, a few hundred tokens at a one-sentence opening. The fix isn't built. That cost is small next to a cache that lasts an hour on a seat, and the opening pair would show the model an exchange that never happened. Experiment 37 in [experimental-results.md](../experimental-results.md) has the evidence.
