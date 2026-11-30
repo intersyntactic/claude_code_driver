@@ -82,6 +82,7 @@ An experiment whose code or raw output survived has a folder here. The folder ho
 | 35 | [duplicate_key_tool_input](duplicate_key_tool_input/) | 28 Nov | (driver) | the driver kept the last of two repeated keys | raw |
 | 36 | [contract_test_runs](contract_test_runs/) | 24–25 Nov | 2.1.112, 2.1.325, 2.1.326 | the contract test passes 7 of 7 | raw |
 | 37 | [claude_code_note_placement](claude_code_note_placement/) | 29–30 Nov | 2.1.326 | where the two system notes go; an opening pair makes step 2 read 790 from the cache instead of 0 | raw |
+| 38 | [claude_code_named_tool_deferral](claude_code_named_tool_deferral/) | 30 Nov | 2.1.326 | no way found to defer an MCP tool; a tool named mid-conversation rewrites `tools[]` | raw |
 
 ## The experiments
 
@@ -467,6 +468,23 @@ An experiment whose code or raw output survived has a folder here. The folder ho
 - **Unexplained:** plain s2 read 0, where the tool loop's step 2 reads 527, its system prompt and tools (experiment 31). This scenario's system prompt and tools are smaller, and may fall under a minimum the cache will reuse on its own. That's a guess, not checked.
 - **Driver:** not built yet; Nick's call.
 - **Raw.** The real runs are `raw/real_<case>.out.jsonl`.
+
+### 38. claude_code_named_tool_deferral
+- **30 Nov, 2.1.326, stand-in API. [Folder](claude_code_named_tool_deferral/).**
+- **Question:** can claude_code_driver give is_model_vocabulary's named tools Anthropic's shape, tools listed with `defer_loading` plus a `tool_addition` block where they become defined, so the prompt cache survives the definition?
+- **Result:** no way was found.
+  - Claude Code builds `tools[]` from the SDK MCP server's `tools/list`. None of these deferred an MCP tool:
+    - `ENABLE_TOOL_SEARCH` `true` or `auto`, with 1 or 30 tools;
+    - `alwaysLoad: false` on the server;
+    - `_meta` `anthropic/alwaysLoad: false` on the tool;
+    - naming Haiku, Sonnet or Opus.
+  - Only Claude Code's own `DeferredToolPlaceholder` ever carries `defer_loading`. Under `--tools ""` no tool-search tool is offered.
+  - An SDK server can send `notifications/tools/list_changed`: as a `control_request` of subtype `mcp_message` with `server_name`, claude answers `success` and re-fetches `tools/list`. The new tool then goes into `tools[]` in full, sorted by name, so here it came first. That held both mid-history and between two questions in one live claude. No `tool_addition` block was sent.
+  - So naming a tool mid-conversation changes `tools[]` from its first byte, and the cache stops there.
+  - In the same runs, one live claude shows experiment 37's note split between its first and second requests. Keeping claude alive would not avoid the step-2 miss.
+- **Unchecked:** the binary has code for late tool additions (`mcp_late_tool_additions`) and for deferral "when tool search is enabled"; nothing here reached it. It may need tool search, which the driver switches off, or a server-side feature flag.
+- **Driver:** unchanged. It still refuses named tools with `NothingRan`. chat_gpt_driver goes first, if its own probe passes (agreed with chat-gpt-driver-0b and model-vocabulary-9d on 30 Nov).
+- **Raw.**
 
 ## Never run
 

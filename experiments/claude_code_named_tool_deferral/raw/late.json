@@ -1,0 +1,1 @@
+[{"name":"fetch_page","description":"Fetch a web page and return its text.","inputSchema":{"type":"object","properties":{"url":{"type":"string"}}}}]

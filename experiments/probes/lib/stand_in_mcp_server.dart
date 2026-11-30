@@ -60,6 +60,21 @@ Map<String, Object?> standInAnswer(
   null => <String, Object?>{},
 };
 
+/// The stand-in telling claude its tool list changed: the MCP notification,
+/// carried the way claude carries the stand-in's other MCP messages.
+const toolsListChanged = {
+  'type': 'control_request',
+  'request_id': 'tools_changed_1',
+  'request': {
+    'subtype': 'mcp_message',
+    'server_name': standInServerName,
+    'message': {
+      'jsonrpc': '2.0',
+      'method': 'notifications/tools/list_changed',
+    },
+  },
+};
+
 /// The control response that answers [event] when it is an MCP message for
 /// the stand-in, or null when it is anything else.
 Map<String, Object?>? controlResponseFor(Object? event, List<Object?> tools) {
