@@ -34,4 +34,4 @@ To compare two requests:
 jq '.body|fromjson|.messages' <out>/<tag>.api.jsonl
 ```
 
-The stand-in API can't report cache hits. The real numbers need the tool loop on a real seat; see [`../real_tool_loop_through_driver/`](../real_tool_loop_through_driver/).
+The stand-in API can't report cache hits. On 30 Nov the same scenarios were replayed against the real API (no PORT, a seat's setup token in T); the outputs are `raw/real_<case>.out.jsonl`. With the opening pair, step 2 read 790 from the cache and wrote 56; without it, step 2 read 0. Read the numbers from each output's `message_start` usage.
