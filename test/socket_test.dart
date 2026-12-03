@@ -92,6 +92,138 @@ void main() {
     expect(fake.ran, isFalse);
   });
 
+  test('stops the call when its caller goes mid-reply, and goes on '
+      'serving', () async {
+    final log = <String>[];
+    final driver = await fake.start(
+      fake.script([
+        init([]),
+        for (var i = 0; i < 20; i++) delta('$i '),
+        result('never read'),
+      ], pause: const Duration(milliseconds: 300)),
+      log: log,
+    );
+    addTearDown(driver.close);
+    final s = await Socket.connect(
+      InternetAddress(fake.socket.path, type: InternetAddressType.unix),
+      0,
+    );
+    s.add(
+      utf8.encode(
+        jsonEncode(
+          ModelCall(
+            signIn: seat,
+            model: haiku,
+            systemPrompt: 'You are Cam.',
+            request: '[{"role":"user","content":"hello"}]',
+          ).toJson(),
+        ),
+      ),
+    );
+    await s.flush();
+    await s.close();
+    // Gone, fully, once the first piece of the reply has arrived.
+    await utf8.decoder.bind(s).firstWhere((l) => l.contains('reported'));
+    s.destroy();
+
+    final pid = File('${fake.notes.path}/log')
+        .readAsLinesSync()
+        .first
+        .split(' ')[1];
+    // The model would go on writing for six seconds; the driver stops it.
+    final stopping = Stopwatch()..start();
+    while (alive(pid) && stopping.elapsed < const Duration(seconds: 3)) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    expect(alive(pid), isFalse);
+
+    fake.script([init([]), delta('hello'), result('hello')]);
+    final (outcome, _) = await call(fake.socket);
+    expect((outcome as Ran<ModelReply>).output.text, 'hello');
+    expect(log, isNot(contains(startsWith('ALARM'))));
+  });
+
+  test('answers nothing ran when the folder for a call cannot be made, and '
+      'goes on serving', () async {
+    var failNext = true;
+    final driver = await fake.start(
+      claude,
+      createCallFolder: () {
+        if (!failNext) return ClaudeCodeDriver.newFolderInSystemTemp();
+        failNext = false;
+        throw const FileSystemException('No space left on device');
+      },
+    );
+    addTearDown(driver.close);
+    final (refused, _) = await call(fake.socket);
+    expect(
+      refused,
+      isA<NothingRan>().having(
+        (n) => n.why,
+        'why',
+        'claude code could not be set up: No space left on device',
+      ),
+    );
+    final (outcome, _) = await call(fake.socket);
+    expect((outcome as Ran<ModelReply>).output.text, 'hello');
+  });
+
+  test('stops partway when claude does not start and its folder cannot be '
+      'deleted', () async {
+    final parent = await Directory('${fake.dir.path}/locked').create();
+    addTearDown(() => Process.runSync('chmod', ['755', parent.path]));
+    final driver = await fake.start(
+      '${fake.dir.path}/no-such-claude',
+      createCallFolder: () async {
+        final folder = await parent.createTemp('call');
+        // The folder can no longer be removed from its parent.
+        Process.runSync('chmod', ['555', parent.path]);
+        return folder;
+      },
+    );
+    addTearDown(driver.close);
+    final (outcome, _) = await call(fake.socket);
+    expect(
+      outcome,
+      isA<StoppedPartway<ModelReply>>().having(
+        (s) => s.why,
+        'why',
+        allOf(
+          startsWith('claude code did not start'),
+          contains('could not be deleted'),
+        ),
+      ),
+    );
+  });
+
+  test('answers stopped partway, and logs an alarm, for an error it does not '
+      'expect, and goes on serving', () async {
+    final log = <String>[];
+    var failNext = true;
+    final driver = await fake.start(
+      claude,
+      log: log,
+      createCallFolder: () {
+        if (!failNext) return ClaudeCodeDriver.newFolderInSystemTemp();
+        failNext = false;
+        throw StateError('unexpected');
+      },
+    );
+    addTearDown(driver.close);
+    final (failed, _) = await call(fake.socket);
+    expect(
+      failed,
+      isA<StoppedPartway<ModelReply>>().having(
+        (s) => s.why,
+        'why',
+        'the driver failed: Bad state: unexpected',
+      ),
+    );
+    expect(log, [startsWith('ALARM: the driver failed')]);
+    final (outcome, _) = await call(fake.socket);
+    expect((outcome as Ran<ModelReply>).output.text, 'hello');
+  });
+
   test('refuses a call too large to carry', () async {
     final driver = await fake.start(claude);
     addTearDown(driver.close);

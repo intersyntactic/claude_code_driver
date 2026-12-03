@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.13.0
+
+- A caller that goes away mid-reply no longer ends the driver. Before, the next write to it failed with a broken pipe that nothing caught, and the process exited with every other call in flight. Now the driver stops that call's `claude`, and the call ends as `stoppedPartway` (`the caller went away`) with no one left to read it.
+- Setting up a `claude` that fails on the file system (a full or unwritable temp folder) is answered `nothingRan`: `claude code could not be set up: …`. Before, the error escaped and ended the process. If `claude` fails to start and its folder then cannot be deleted, the call is answered `stoppedPartway`, since part of it is still on disk.
+- Any other error that escapes a call is logged as an `ALARM` and answered `stoppedPartway` (`the driver failed: …`), and the driver goes on serving.
+- New: `ClaudeCodeDriver.start` takes `createCallFolder`, which makes the folder each `claude` keeps its home, config and system prompt in. It defaults to `ClaudeCodeDriver.newFolderInSystemTemp`, which does what the driver did before.
+
 ## 0.12.1
 
 - `claude` now runs in a folder named `empty-folder-no-tool-can-reach-…`, where it was `claude-code-driver-work…`. Claude Code puts this path in a note it adds to the conversation, along with the platform, shell and OS. The new name tells the model what the folder is, not which program made it. Nothing on the wire changes.
