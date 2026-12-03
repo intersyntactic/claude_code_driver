@@ -3,8 +3,11 @@ description: >-
   intersyntactic's Claude Code driver: asks the model through `claude -p`
   under a Claude Code seat, with every built-in tool switched off, holding
   the seat's token so no loop or logbook ever sees it.
-version: 0.13.1
+version: 0.13.2
 repository: https://github.com/intersyntactic/claude_code_driver
+
+executables:
+  claude_code_driver: service
 
 environment:
   sdk: ^3.13.0

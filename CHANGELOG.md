@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.13.2
+
+- Installable as a command: `dart pub global activate is_claude_code_driver` puts `claude_code_driver` on the `PATH`, which runs the service (`bin/service.dart`). The README has an Install section. Nothing else changes.
+
 ## 0.13.1
 
 - A live session idle for `sessionLifetime`, or a spare older than `spareLifetime`, is now ended at that time. Before, it was noticed and ended only when the next call arrived, so with no further calls its `claude` ran on: one held 65 MB for 23 h 43 min on a TV with 2 GB of memory.
