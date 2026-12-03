@@ -170,11 +170,13 @@ control() {
   /// reads that message, to [reads]. Its MCP server offers [mcpTools] by
   /// their bare names; [initTools] are the tools its init lists for an
   /// appended message, the offered ones by default. [onAppend] is printed
-  /// for an appended message in place of its acknowledgement.
+  /// for an appended message in place of its acknowledgement. [pause] is
+  /// slept after each of [lines], as a model that writes slowly.
   String script(
     List<String> lines, {
     int exit = 0,
     bool hang = false,
+    Duration? pause,
     List<String> mcpTools = const [],
     List<String>? initTools,
     List<String>? onAppend,
@@ -202,7 +204,7 @@ while IFS= read -r line; do
   printf '%s\\n' "\$line" >> $r/stdin
   control "\$line" && continue
   echo "read \$\$" >> $r/log
-  cat ${out.path}
+  ${pause == null ? 'cat ${out.path}' : "while IFS= read -r l; do printf '%s\\n' \"\$l\"; sleep ${pause.inMilliseconds / 1000}; done < ${out.path}"}
   ${hang ? 'sleep 30' : ''}
   exit $exit
 done
@@ -367,6 +369,8 @@ done
     int liveSessions = 0,
     Duration sessionLifetime = const Duration(minutes: 30),
     DateTime Function() clock = DateTime.now,
+    Future<Directory> Function() createCallFolder =
+        ClaudeCodeDriver.newFolderInSystemTemp,
     List<String>? log,
     SocketUserReader? socketUserReader,
   }) => ClaudeCodeDriver.start(
@@ -382,6 +386,7 @@ done
     liveSessions: liveSessions,
     sessionLifetime: sessionLifetime,
     clock: clock,
+    createCallFolder: createCallFolder,
     log: log?.add,
     socketUserReader: socketUserReader,
   );

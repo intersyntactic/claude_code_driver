@@ -54,6 +54,7 @@ final class ClaudeCodeDriver {
     this._liveSessions,
     this._sessionLifetime,
     this._clock,
+    this._createCallFolder,
     this._log,
     this._socketUserCheck,
     this._socket,
@@ -80,6 +81,10 @@ final class ClaudeCodeDriver {
   /// ones the session holds, its reply, and one or more new user turns.
   /// Any other call starts afresh. None by default, so each call is a
   /// `claude` of its own. A session idle for [sessionLifetime] is ended.
+  ///
+  /// [createCallFolder] makes the folder each `claude` keeps its home,
+  /// config and system prompt in, a new one in the system temp folder by
+  /// default.
   static Future<ClaudeCodeDriver> start(
     Map<ModelSignInName, Credential> signIns, {
     required UserId caller,
@@ -93,6 +98,7 @@ final class ClaudeCodeDriver {
     int liveSessions = 0,
     Duration sessionLifetime = const Duration(minutes: 30),
     DateTime Function() clock = DateTime.now,
+    Future<Directory> Function() createCallFolder = newFolderInSystemTemp,
     void Function(String line)? log,
     SocketUserReader? socketUserReader,
   }) async {
@@ -112,6 +118,7 @@ final class ClaudeCodeDriver {
       liveSessions,
       sessionLifetime,
       clock,
+      createCallFolder,
       log ?? _silent,
       SocketUserCheck.only(caller, reader: socketUserReader),
       socket,
@@ -135,6 +142,13 @@ final class ClaudeCodeDriver {
   final int _spares;
   final Duration _spareLifetime;
   final DateTime Function() _clock;
+
+  /// Makes the folder a `claude` keeps its home, config and system prompt in.
+  final Future<Directory> Function() _createCallFolder;
+
+  /// A new folder in the system temp folder, named for a call.
+  static Future<Directory> newFolderInSystemTemp() =>
+      Directory.systemTemp.createTemp('claude-code-call');
 
   /// The waiting spares, least recently used first.
   final _waiting = <_SpareKey, _Claude>{};
@@ -223,7 +237,20 @@ final class ClaudeCodeDriver {
     await _work.delete(recursive: true);
   }
 
+  /// Carries out one call from [socket]. Nothing that goes wrong in it may
+  /// escape: the server drops this future, so an escaped error would end
+  /// the process and every other call with it.
   Future<void> _serve(Socket socket) async {
+    // A write to a caller that has gone fails here, not in `add`.
+    final callerGone = Completer<void>();
+    unawaited(
+      socket.done.then(
+        (_) {},
+        onError: (Object _) {
+          if (!callerGone.isCompleted) callerGone.complete();
+        },
+      ),
+    );
     try {
       switch (_socketUserCheck.decide(socket)) {
         case Allowed():
@@ -265,11 +292,24 @@ final class ClaudeCodeDriver {
         call.systemPrompt,
         call.request,
         report: (piece) => _write(socket, Reported(piece)),
+        callerGone: callerGone.future,
       );
       _write(socket, Finished(outcome));
       await socket.close();
     } on SocketException {
       socket.destroy();
+    } on Object catch (e) {
+      final why = 'the driver failed: ${_clip('$e')}';
+      _log('ALARM: $why');
+      try {
+        _write(
+          socket,
+          Finished(StoppedPartway<ModelReply>(why: why, done: null)),
+        );
+        await socket.close();
+      } on Object {
+        socket.destroy();
+      }
     }
   }
 
@@ -336,6 +376,7 @@ final class ClaudeCodeDriver {
     String systemPrompt,
     String text, {
     required void Function(ReplyArriving piece) report,
+    required Future<void> callerGone,
   }) async {
     final credential = _signIns[signIn];
     if (credential == null) return NothingRan('no model sign-in $signIn');
@@ -376,6 +417,11 @@ final class ClaudeCodeDriver {
             await _startClaude(key, credential, request.tools);
       } on ProcessException catch (e) {
         return NothingRan('claude code did not start: ${e.message}');
+      } on FileSystemException catch (e) {
+        return NothingRan('claude code could not be set up: ${e.message}');
+      } on _CallFolderLeft catch (e) {
+        _log('$call: ${e.why}');
+        return StoppedPartway(why: e.why, done: null);
       }
       if (_spares > 0) unawaited(_keepSpare(key, credential, request.tools));
       toWrite = messages;
@@ -389,7 +435,7 @@ final class ClaudeCodeDriver {
       model: model,
       contextWindow: _contextWindows[(signIn, model)],
       log: (line) => _log('$call: $line'),
-    ).run(_limit);
+    ).run(_limit, callerGone: callerGone);
     if (outcome case Ran<ModelReply>(
       output: FinishedReply(usage: ModelUsage(contextWindow: final window?)) ||
           CutOffReply(usage: ModelUsage(contextWindow: final window?)),
@@ -500,6 +546,15 @@ final class ClaudeCodeDriver {
     } on ProcessException catch (e) {
       _log('$signIn $model: no spare: claude code did not start: ${e.message}');
       return;
+    } on FileSystemException catch (e) {
+      _log(
+        '$signIn $model: no spare: claude code could not be set up: '
+        '${e.message}',
+      );
+      return;
+    } on _CallFolderLeft catch (e) {
+      _log('$signIn $model: no spare: ${e.why}');
+      return;
     }
     if (_closed) return spare.end(_log);
     final ending = [?_waiting.remove(key)];
@@ -515,14 +570,17 @@ final class ClaudeCodeDriver {
   ///
   /// A fresh home and config per `claude`, so no login, transcript or
   /// setting outlives it or is shared between concurrent calls.
+  ///
+  /// Throws what failed when nothing of it is left: a [ProcessException] or
+  /// a [FileSystemException]. Throws [_CallFolderLeft] when its folder could
+  /// not be deleted after.
   Future<_Claude> _startClaude(
     _SpareKey key,
     Credential credential,
     List<OfferedTool> tools,
   ) async {
     final (_, model, systemPrompt, _) = key;
-    final scratch = await Directory.systemTemp.createTemp('claude-code-call');
-    var started = false;
+    final scratch = await _createCallFolder();
     try {
       final home = await Directory('${scratch.path}/home').create();
       final config = await Directory('${scratch.path}/config').create();
@@ -559,10 +617,17 @@ final class ClaudeCodeDriver {
         },
         includeParentEnvironment: false,
       );
-      started = true;
       return _Claude(process, scratch, key, _clock(), tools, _log);
-    } finally {
-      if (!started) await scratch.delete(recursive: true);
+    } on Object catch (e) {
+      try {
+        await scratch.delete(recursive: true);
+      } on FileSystemException catch (d) {
+        throw _CallFolderLeft(
+          'claude code did not start ($e), and its folder ${scratch.path} '
+          'could not be deleted: ${d.message}',
+        );
+      }
+      rethrow;
     }
   }
 
@@ -604,6 +669,14 @@ final class ClaudeCodeDriver {
 /// Which spares and sessions a call can use: they share its sign-in, model,
 /// system prompt and tools (as their JSON), all fixed when `claude` starts.
 typedef _SpareKey = (ModelSignInName, ModelName, String, String);
+
+/// `claude` failed to start and the folder made for it could not be
+/// deleted, so something of the call is still on disk.
+final class _CallFolderLeft implements Exception {
+  const _CallFolderLeft(this.why);
+
+  final String why;
+}
 
 /// One call's exchange with a `claude`: checks which tools it offers,
 /// writes the turns one at a time, and reads its events until the call is
@@ -652,7 +725,17 @@ final class _Conversation {
   int? _output;
   StopReason? _stopReason;
 
-  Future<Outcome<ModelReply>> run(Duration limit) async {
+  /// Runs the call for at most [limit], stopping it if [callerGone]
+  /// completes first: no one is left to read its reply.
+  Future<Outcome<ModelReply>> run(
+    Duration limit, {
+    required Future<void> callerGone,
+  }) async {
+    unawaited(
+      callerGone.then((_) {
+        if (!_settled.isCompleted) _stop('the caller went away');
+      }),
+    );
     try {
       return await _run().timeout(limit);
     } on TimeoutException {
