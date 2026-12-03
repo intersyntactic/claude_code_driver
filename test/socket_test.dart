@@ -92,6 +92,29 @@ void main() {
     expect(fake.ran, isFalse);
   });
 
+  test('refuses a call nested past the JSON depth limit, and goes on '
+      'serving', () async {
+    final driver = await fake.start(claude);
+    addTearDown(driver.close);
+    // The object counts as one level, so 511 lists inside it is 512 levels.
+    String nested(int lists) => '{"signIn":${'[' * lists}${']' * lists}}';
+    expect(
+      await rawCall(fake.socket, nested(511)),
+      allOf(contains('not a call: '), isNot(contains('nested more than'))),
+    );
+    expect(
+      await rawCall(fake.socket, nested(512)),
+      allOf(
+        contains('nothingRan'),
+        contains('not a call: '),
+        contains('nested more than'),
+      ),
+    );
+    expect(fake.ran, isFalse);
+    final (outcome, _) = await call(fake.socket);
+    expect((outcome as Ran<ModelReply>).output.text, 'hello');
+  });
+
   test('refuses a call too large to carry', () async {
     final driver = await fake.start(claude);
     addTearDown(driver.close);
