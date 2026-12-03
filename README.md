@@ -235,6 +235,11 @@ call only writes its messages.
   (30 minutes by default), whether or not a call comes for it, or when it
   has exited. `close()` ends every
   spare and deletes its folder.
+- **Each spare that ends unused is logged**, with its sign-in and model,
+  how long it waited and why: `nick-claude-team claude-haiku-5-5: ended a
+  kept spare that waited 30 min 0 s: it reached its lifetime`. The other
+  reasons are `claude code had exited`, `more were kept than allowed` and
+  `a new spare replaced it`. `close()` ends spares without a line.
 - **The token waits with it.** A spare holds the seat's token in its
   environment the way a running call does, in a folder only the driver's
   user can enter.
@@ -279,6 +284,11 @@ after the first starts Claude Code.
 - At most `n` sessions wait, the least recently used ended first; one idle
   for `sessionLifetime` (30 minutes) is ended then, whether or not another
   call comes. Each holds the seat's token as a spare does.
+- A session that ends without being continued is logged with its sign-in
+  and model, how long it was idle and why: `… ended a kept session that
+  waited 30 min 0 s: it reached its lifetime`, or `claude code had
+  exited`, or `more were kept than allowed`. `close()` ends sessions
+  without a line.
 
 Through this driver on the VisionFive 2, Claude Code 2.1.112, a stand-in API
 that answers after 3 s: a trajectory's first step 16.9 s on Node 20 (11.0 s

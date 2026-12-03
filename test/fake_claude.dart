@@ -5,6 +5,7 @@ import 'package:is_claude_code_driver/is_claude_code_driver.dart';
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
 import 'package:is_model_vocabulary/is_model_vocabulary.dart';
 import 'package:is_unix_socket_user_check/is_unix_socket_user_check.dart';
+import 'package:test/test.dart';
 
 final seat = ModelSignInName.parse('nick-claude-team')!;
 final haiku = ModelName.parse('claude-haiku-5-5')!;
@@ -394,6 +395,18 @@ done
 
 /// Whether the process [pid] still runs.
 bool alive(String pid) => Process.runSync('kill', ['-0', pid]).exitCode == 0;
+
+/// Matches a log with a line saying a kept `claude`, [keptAs] `session` or
+/// `spare`, was ended for [reason], after any wait.
+Matcher loggedEndedKept(String keptAs, String reason) => anyElement(
+  matches(
+    RegExp(
+      '^${RegExp.escape('$seat $haiku: ended a kept $keptAs that waited ')}'
+      r'\d+ min \d+ s: '
+      '${RegExp.escape(reason)}\$',
+    ),
+  ),
+);
 
 /// One call to the driver at [socket] as the wire carries it: the outcome,
 /// and what was reported on the way.
