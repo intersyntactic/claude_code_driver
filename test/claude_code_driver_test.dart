@@ -603,6 +603,24 @@ void main() {
     expect(log.first, contains('ALARM: claude code offered tools: Bash Read'));
   });
 
+  test('logs a line nested past the JSON depth limit as unreadable, and '
+      'goes on with the call', () async {
+    final log = <String>[];
+    // An object and 512 lists inside it: 513 levels.
+    const lists = 512;
+    final (outcome, _) = await ask(
+      fake.script([
+        init([]),
+        '{"type":"user","x":${'[' * lists}${']' * lists}}',
+        delta('hello'),
+        result('hello'),
+      ]),
+      log: log,
+    );
+    expect((outcome as Ran<ModelReply>).output.text, 'hello');
+    expect(log, [contains('unreadable line')]);
+  });
+
   test('refuses an init that does not list its tools', () async {
     final (outcome, _) = await ask(
       fake.script([
