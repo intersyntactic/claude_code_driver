@@ -194,35 +194,52 @@ void main() {
 
   test('a session idle past its lifetime is ended, not continued', () async {
     var now = DateTime.utc(2026, 11, 24);
+    final log = <String>[];
     final driver = await fake.start(
       fake.sessionScript(),
       liveSessions: 1,
       sessionLifetime: const Duration(minutes: 30),
       clock: () => now,
+      log: log,
     );
     addTearDown(driver.close);
     final (reply, first) = await firstStep();
 
-    now = now.add(const Duration(minutes: 30));
+    now = now.add(const Duration(minutes: 30, seconds: 4));
     await ask([('user', 'task'), ('assistant', reply), ('user', 'more')]);
     expect(fake.reads.last, isNot(first));
     await fake.until(() => !alive(first));
+    expect(
+      log,
+      contains(
+        '$seat $haiku: ended a kept session that waited 30 min 4 s: '
+        'it reached its lifetime',
+      ),
+    );
   });
 
   test('a session is ended at its lifetime though no call comes', () async {
+    final log = <String>[];
     final driver = await fake.start(
       fake.sessionScript(),
       liveSessions: 1,
       sessionLifetime: const Duration(milliseconds: 300),
+      log: log,
     );
     addTearDown(driver.close);
     // It answered the first step, so it ran; now it ends with no call.
     final (_, first) = await firstStep();
     await fake.until(() => !alive(first));
+    expect(log, loggedEndedKept('session', 'it reached its lifetime'));
   });
 
   test('a session that exited is not continued', () async {
-    final driver = await fake.start(fake.sessionScript(), liveSessions: 1);
+    final log = <String>[];
+    final driver = await fake.start(
+      fake.sessionScript(),
+      liveSessions: 1,
+      log: log,
+    );
     addTearDown(driver.close);
     final (reply, first) = await firstStep();
 
@@ -237,15 +254,22 @@ void main() {
     ]);
     expect(fake.reads.last, isNot(first));
     expect(answer, 'reply ${fake.reads.last} 1');
+    expect(log, loggedEndedKept('session', 'claude code had exited'));
   });
 
   test('keeps its number of sessions at most', () async {
-    final driver = await fake.start(fake.sessionScript(), liveSessions: 1);
+    final log = <String>[];
+    final driver = await fake.start(
+      fake.sessionScript(),
+      liveSessions: 1,
+      log: log,
+    );
     addTearDown(driver.close);
     final (_, first) = await firstStep();
     await ask([('user', 'another task')]);
     await fake.until(() => !alive(first));
     expect(alive(fake.reads.last), isTrue);
+    expect(log, loggedEndedKept('session', 'more were kept than allowed'));
   });
 
   test('two calls at once continue the session once', () async {

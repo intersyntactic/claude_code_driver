@@ -450,10 +450,14 @@ final class ClaudeCodeDriver {
       claude.idleSince = _clock();
       _idle.add(claude);
       claude.expireAfter(_sessionLifetime, () {
-        if (_idle.remove(claude)) unawaited(claude.end(_log));
+        if (_idle.remove(claude)) {
+          unawaited(_endKept(claude, _KeptAs.session, _KeptEnded.lifetime));
+        }
       });
       while (_idle.length > _liveSessions) {
-        unawaited(_idle.removeAt(0).end(_log));
+        unawaited(
+          _endKept(_idle.removeAt(0), _KeptAs.session, _KeptEnded.tooMany),
+        );
       }
       return outcome;
     }
@@ -501,7 +505,8 @@ final class ClaudeCodeDriver {
       final stale = !now.isBefore(session.idleSince.add(_sessionLifetime));
       if (session.hasExited || stale) {
         _idle.remove(session);
-        unawaited(session.end(_log));
+        final why = session.hasExited ? _KeptEnded.exited : _KeptEnded.lifetime;
+        unawaited(_endKept(session, _KeptAs.session, why));
       }
     }
     for (final session in _idle.reversed) {
@@ -523,7 +528,8 @@ final class ClaudeCodeDriver {
     if (spare == null) return null;
     final stale = !_clock().isBefore(spare.started.add(_spareLifetime));
     if (!spare.hasExited && !stale) return spare..cancelExpiry();
-    unawaited(spare.end(_log));
+    final why = spare.hasExited ? _KeptEnded.exited : _KeptEnded.lifetime;
+    unawaited(_endKept(spare, _KeptAs.spare, why));
     return null;
   }
 
@@ -561,17 +567,22 @@ final class ClaudeCodeDriver {
       return;
     }
     if (_closed) return spare.end(_log);
-    final ending = [?_waiting.remove(key)];
+    final replaced = _waiting.remove(key);
     _waiting[key] = spare;
     spare.expireAfter(_spareLifetime, () {
       if (_waiting[key] != spare) return;
       _waiting.remove(key);
-      unawaited(spare.end(_log));
+      unawaited(_endKept(spare, _KeptAs.spare, _KeptEnded.lifetime));
     });
+    final ending = [
+      if (replaced != null)
+        _endKept(replaced, _KeptAs.spare, _KeptEnded.replaced),
+    ];
     while (_waiting.length > _spares) {
-      ending.add(_waiting.remove(_waiting.keys.first)!);
+      final oldest = _waiting.remove(_waiting.keys.first)!;
+      ending.add(_endKept(oldest, _KeptAs.spare, _KeptEnded.tooMany));
     }
-    await Future.wait([for (final old in ending) old.end(_log)]);
+    await Future.wait(ending);
   }
 
   /// Starts `claude` for [key]'s model and system prompt, signed in with
@@ -673,6 +684,35 @@ final class ClaudeCodeDriver {
 
   static String _clip(String s) =>
       s.length <= 2000 ? s : '${s.substring(0, 2000)}…';
+
+  /// Ends [kept], which no call has taken, and logs why and how long it
+  /// waited.
+  Future<void> _endKept(_Claude kept, _KeptAs keptAs, _KeptEnded why) {
+    final (signIn, model, _, _) = kept.key;
+    final waited = _clock().difference(kept.idleSince);
+    final minutes = waited.inMinutes;
+    final seconds = waited.inSeconds % 60;
+    _log(
+      '$signIn $model: ended a kept ${keptAs.name} that waited '
+      '$minutes min $seconds s: ${why.reason}',
+    );
+    return kept.end(_log);
+  }
+}
+
+/// What a `claude` was kept as.
+enum _KeptAs { session, spare }
+
+/// Why a kept `claude` was ended before a call took it.
+enum _KeptEnded {
+  lifetime('it reached its lifetime'),
+  exited('claude code had exited'),
+  tooMany('more were kept than allowed'),
+  replaced('a new spare replaced it');
+
+  const _KeptEnded(this.reason);
+
+  final String reason;
 }
 
 /// Which spares and sessions a call can use: they share its sign-in, model,

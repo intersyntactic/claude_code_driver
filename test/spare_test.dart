@@ -106,7 +106,8 @@ void main() {
   });
 
   test('keeps spares for its number of combinations at most', () async {
-    final driver = await fake.start(claude, spares: 1);
+    final log = <String>[];
+    final driver = await fake.start(claude, spares: 1, log: log);
     addTearDown(driver.close);
     await expectAnswered();
     final forCam = await spare();
@@ -115,28 +116,39 @@ void main() {
     await fake.until(() => !alive(forCam.pid));
     await fake.until(() => !Directory(forCam.scratch).existsSync());
     expect((await spare()).systemPrompt, 'You are Bo.');
+    expect(log, loggedEndedKept('spare', 'more were kept than allowed'));
   });
 
   test('a spare past its lifetime is ended, not used', () async {
     var now = DateTime.utc(2026, 11, 24);
+    final log = <String>[];
     final driver = await fake.start(
       claude,
       spares: 1,
       spareLifetime: const Duration(minutes: 30),
       clock: () => now,
+      log: log,
     );
     addTearDown(driver.close);
     await expectAnswered();
     final old = await spare();
 
-    now = now.add(const Duration(minutes: 30));
+    now = now.add(const Duration(minutes: 30, seconds: 4));
     await expectAnswered();
     expect(fake.reads.last, isNot(old.pid));
     await fake.until(() => !alive(old.pid));
+    expect(
+      log,
+      contains(
+        '$seat $haiku: ended a kept spare that waited 30 min 4 s: '
+        'it reached its lifetime',
+      ),
+    );
   });
 
   test('a spare is ended at its lifetime though no call comes', () async {
     final folders = <Directory>[];
+    final log = <String>[];
     final driver = await fake.start(
       claude,
       spares: 1,
@@ -146,6 +158,7 @@ void main() {
         folders.add(folder);
         return folder;
       },
+      log: log,
     );
     addTearDown(driver.close);
     await expectAnswered();
@@ -154,10 +167,12 @@ void main() {
     // which the driver deletes once its `claude` has exited.
     await fake.until(() => folders.length == 2);
     await fake.until(() => !folders[1].existsSync());
+    expect(log, loggedEndedKept('spare', 'it reached its lifetime'));
   });
 
   test('a spare that exited is not used', () async {
-    final driver = await fake.start(claude, spares: 1);
+    final log = <String>[];
+    final driver = await fake.start(claude, spares: 1, log: log);
     addTearDown(driver.close);
     await expectAnswered();
     final dead = await spare();
@@ -169,10 +184,12 @@ void main() {
     await expectAnswered();
     expect(fake.reads, hasLength(2));
     expect(fake.reads.last, isNot(dead.pid));
+    expect(log, loggedEndedKept('spare', 'claude code had exited'));
   });
 
   test('calls at once each get a claude of their own', () async {
-    final driver = await fake.start(claude, spares: 1);
+    final log = <String>[];
+    final driver = await fake.start(claude, spares: 1, log: log);
     addTearDown(driver.close);
     await expectAnswered();
     await spare();
@@ -180,6 +197,14 @@ void main() {
     await Future.wait([expectAnswered(), expectAnswered(), expectAnswered()]);
     expect(fake.reads, hasLength(4));
     expect(fake.reads.toSet(), hasLength(4));
+    // Each call starts a spare for the same key, so later ones replace
+    // earlier ones.
+    await fake.until(
+      () => loggedEndedKept(
+        'spare',
+        'a new spare replaced it',
+      ).matches(log, <Object?, Object?>{}),
+    );
   });
 
   test('close ends every spare and deletes its folder', () async {

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.13.3
+
+- A kept `claude` that ends before a call takes it is now logged: which sign-in and model, whether it was a session or a spare, how long it waited, and why. For example `nick-claude-team claude-haiku-5-5: ended a kept session that waited 30 min 0 s: it reached its lifetime`. The reasons are `it reached its lifetime`, `claude code had exited`, `more were kept than allowed` and (spares only) `a new spare replaced it`. Before, every one of these ended silently. `close()` still ends them without a line.
+
 ## 0.13.2
 
 - Installable as a command: `dart pub global activate is_claude_code_driver` puts `claude_code_driver` on the `PATH`, which runs the service (`bin/service.dart`). The README has an Install section. Nothing else changes.
