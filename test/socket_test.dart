@@ -96,9 +96,14 @@ void main() {
       'serving', () async {
     final driver = await fake.start(claude);
     addTearDown(driver.close);
-    const depth = 5000;
+    // The object counts as one level, so 511 lists inside it is 512 levels.
+    String nested(int lists) => '{"signIn":${'[' * lists}${']' * lists}}';
     expect(
-      await rawCall(fake.socket, '{"signIn":${'[' * depth}${']' * depth}}'),
+      await rawCall(fake.socket, nested(511)),
+      allOf(contains('not a call: '), isNot(contains('nested more than'))),
+    );
+    expect(
+      await rawCall(fake.socket, nested(512)),
       allOf(
         contains('nothingRan'),
         contains('not a call: '),

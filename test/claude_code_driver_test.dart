@@ -468,6 +468,46 @@ void main() {
     expect(stopped(outcome), startsWith('the model called mcp__tools__nope'));
   });
 
+  test('a tool call whose input is nested past the JSON depth limit stops '
+      'partway; one at the limit is proposed', () async {
+    // The input's object counts as one level, so 511 lists inside it is 512.
+    Object nested(int lists) => lists == 1 ? <Object>[] : [nested(lists - 1)];
+    Future<Outcome<ModelReply>> proposingDepth(int lists) async {
+      final (outcome, _) = await ask(
+        fake.script(
+          [
+            init(['mcp__tools__fetch_page']),
+            ...proposing('', [
+              ('toolu_1', 'mcp__tools__fetch_page', {'x': nested(lists)}),
+            ]),
+          ],
+          mcpTools: ['fetch_page'],
+        ),
+        request: withTools(const [UserSaid('x')]),
+      );
+      return outcome;
+    }
+
+    expect(
+      await proposingDepth(511),
+      isA<Ran<ModelReply>>().having(
+        (r) => r.output,
+        'output',
+        isA<ProposedToolCalls>(),
+      ),
+    );
+    expect(
+      stopped(await proposingDepth(512)),
+      allOf(
+        startsWith(
+          'the model called mcp__tools__fetch_page with unreadable '
+          'input',
+        ),
+        contains('nested more than'),
+      ),
+    );
+  });
+
   test(
     'a call whose input names a key twice stops partway, saying so',
     () async {
