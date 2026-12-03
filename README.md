@@ -328,6 +328,16 @@ sign-in, each named for it: the layout of systemd's `LoadCredential=` in
 Any other shape stops the service at start, naming what is wrong but never
 the token.
 
+## Install
+
+With the Dart SDK:
+
+```
+dart pub global activate is_claude_code_driver
+```
+
+This puts a `claude_code_driver` command on your `PATH` (in `~/.pub-cache/bin`). It runs the service described below, configured by the environment variables listed there. It needs Claude Code (`claude`) 2.1.311 or later, or 2.1.112, and a Claude Code setup token for each sign-in (see Sign-ins above). With nothing set, it exits 78 and names the first variable it is missing.
+
 ## Running as its own service
 
 ```
