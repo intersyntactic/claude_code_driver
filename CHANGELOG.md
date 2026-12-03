@@ -4,13 +4,15 @@
 
 - A live session idle for `sessionLifetime`, or a spare older than `spareLifetime`, is now ended at that time. Before, it was noticed and ended only when the next call arrived, so with no further calls its `claude` ran on: one held 65 MB for 23 h 43 min on a TV with 2 GB of memory.
 - The service reads `CLAUDE_CODE_DRIVER_SESSION_LIFETIME_SECONDS` and `CLAUDE_CODE_DRIVER_SPARE_LIFETIME_SECONDS`, whole seconds above 0, 1800 when unset. Its start-up line now prints both lifetimes.
-
-## 0.13.0
-
 - A caller that goes away mid-reply no longer ends the driver. Before, the next write to it failed with a broken pipe that nothing caught, and the process exited with every other call in flight. Now the driver stops that call's `claude`, and the call ends as `stoppedPartway` (`the caller went away`) with no one left to read it.
 - Setting up a `claude` that fails on the file system (a full or unwritable temp folder) is answered `nothingRan`: `claude code could not be set up: …`. Before, the error escaped and ended the process. If `claude` fails to start and its folder then cannot be deleted, the call is answered `stoppedPartway`, since part of it is still on disk.
 - Any other error that escapes a call is logged as an `ALARM` and answered `stoppedPartway` (`the driver failed: …`), and the driver goes on serving.
 - New: `ClaudeCodeDriver.start` takes `createCallFolder`, which makes the folder each `claude` keeps its home, config and system prompt in. It defaults to `ClaudeCodeDriver.newFolderInSystemTemp`, which does what the driver did before.
+- On checked_json ^0.5.0 and is_model_vocabulary ^0.5.1, where it was checked_json ^0.4.0 (locked at 0.4.0) and is_model_vocabulary ^0.5.0.
+- JSON nested more than 512 objects and lists deep (the outermost counts as one) is now refused in three places. Before, all three read it. The limit comes from checked_json 0.4.1 and 0.4.2.
+  - A call on the socket nested that deep is answered `nothingRan`, with a reason that starts `not a call:` and says it is nested too deep.
+  - A line from Claude Code nested that deep is logged as `unreadable line` and otherwise ignored, whatever its `type`. If that line were the call's `result`, the call would run to its time limit and stop partway as timed out.
+  - A tool call from the model whose input is nested that deep stops the call partway: `the model called <tool> with unreadable input: objects and lists nested more than 512 deep`. Before, it was proposed.
 
 ## 0.12.1
 
