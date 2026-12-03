@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:is_claude_code_driver/is_claude_code_driver.dart';
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
 import 'package:is_model_vocabulary/is_model_vocabulary.dart';
 import 'package:test/test.dart';
@@ -132,6 +133,27 @@ void main() {
     await expectAnswered();
     expect(fake.reads.last, isNot(old.pid));
     await fake.until(() => !alive(old.pid));
+  });
+
+  test('a spare is ended at its lifetime though no call comes', () async {
+    final folders = <Directory>[];
+    final driver = await fake.start(
+      claude,
+      spares: 1,
+      spareLifetime: const Duration(milliseconds: 300),
+      createCallFolder: () async {
+        final folder = await ClaudeCodeDriver.newFolderInSystemTemp();
+        folders.add(folder);
+        return folder;
+      },
+    );
+    addTearDown(driver.close);
+    await expectAnswered();
+    // The call's folder, then the spare's. The spare may be ended before
+    // the stand-in notes its start, so it is watched through its folder,
+    // which the driver deletes once its `claude` has exited.
+    await fake.until(() => folders.length == 2);
+    await fake.until(() => !folders[1].existsSync());
   });
 
   test('a spare that exited is not used', () async {

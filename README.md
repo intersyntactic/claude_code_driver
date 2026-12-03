@@ -232,7 +232,8 @@ call only writes its messages.
 - **It serves any call of its combination**, earlier turns and all, since
   the turns are written to it like any call's.
 - **A spare is ended, not used,** once it is older than `spareLifetime`
-  (30 minutes by default) or when it has exited. `close()` ends every
+  (30 minutes by default), whether or not a call comes for it, or when it
+  has exited. `close()` ends every
   spare and deletes its folder.
 - **The token waits with it.** A spare holds the seat's token in its
   environment the way a running call does, in a folder only the driver's
@@ -276,8 +277,8 @@ after the first starts Claude Code.
   `DISABLE_AUTO_COMPACT=1` it refuses instead (`Prompt is too long`), and a
   `compact_boundary` event stops the call all the same.
 - At most `n` sessions wait, the least recently used ended first; one idle
-  for `sessionLifetime` (30 minutes) is ended. Each holds the seat's token
-  as a spare does.
+  for `sessionLifetime` (30 minutes) is ended then, whether or not another
+  call comes. Each holds the seat's token as a spare does.
 
 Through this driver on the VisionFive 2, Claude Code 2.1.112, a stand-in API
 that answers after 3 s: a trajectory's first step 16.9 s on Node 20 (11.0 s
@@ -337,13 +338,17 @@ CLAUDE_CODE_DRIVER_SOCKET=/run/intersyntactic-claude-code-driver/claude-code-dri
   dart run is_claude_code_driver:service   # CREDENTIALS_DIRECTORY from LoadCredential=
 ```
 
-`CLAUDE_CODE_DRIVER_CLAUDE` is optional (`claude` on `PATH`), and so is
-`CLAUDE_CODE_DRIVER_SPARES` (0, none). At start the service checks
-`claude --version` is 2.1.311 or later, or 2.1.112, loads the sign-ins, and
-prints one line:
+These are optional:
+
+- `CLAUDE_CODE_DRIVER_CLAUDE`: the `claude` executable, `claude` on `PATH` when unset.
+- `CLAUDE_CODE_DRIVER_SPARES` and `CLAUDE_CODE_DRIVER_LIVE_SESSIONS`: how many spares and live sessions are kept, 0 (none) when unset.
+- `CLAUDE_CODE_DRIVER_SPARE_LIFETIME_SECONDS` and `CLAUDE_CODE_DRIVER_SESSION_LIFETIME_SECONDS`: how long each waits before it is ended, 1800 (30 minutes) when unset. A host short of memory can set them lower.
+
+At start the service checks `claude --version` is 2.1.311 or later, or
+2.1.112, loads the sign-ins, and prints one line:
 
 ```
-listening on <socket> for <caller>, claude <version>, model sign-ins: <names>, spares: <n>
+listening on <socket> for <caller>, claude <version>, model sign-ins: <names>, spares: <n> for <seconds>s, live sessions: <n> for <seconds>s
 ```
 
 Any configuration it cannot start with exits 78. SIGTERM and SIGINT close it

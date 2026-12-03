@@ -449,6 +449,9 @@ final class ClaudeCodeDriver {
       claude.turns = [...turns, _turnKey(AgentSaid(text))];
       claude.idleSince = _clock();
       _idle.add(claude);
+      claude.expireAfter(_sessionLifetime, () {
+        if (_idle.remove(claude)) unawaited(claude.end(_log));
+      });
       while (_idle.length > _liveSessions) {
         unawaited(_idle.removeAt(0).end(_log));
       }
@@ -507,6 +510,7 @@ final class ClaudeCodeDriver {
       if (held.length == keys.length) continue;
       if (turns.skip(held.length).any((turn) => turn is! UserSaid)) continue;
       _idle.remove(session);
+      session.cancelExpiry();
       return (session, held.length);
     }
     return null;
@@ -518,7 +522,7 @@ final class ClaudeCodeDriver {
     final spare = _waiting.remove(key);
     if (spare == null) return null;
     final stale = !_clock().isBefore(spare.started.add(_spareLifetime));
-    if (!spare.hasExited && !stale) return spare;
+    if (!spare.hasExited && !stale) return spare..cancelExpiry();
     unawaited(spare.end(_log));
     return null;
   }
@@ -559,6 +563,11 @@ final class ClaudeCodeDriver {
     if (_closed) return spare.end(_log);
     final ending = [?_waiting.remove(key)];
     _waiting[key] = spare;
+    spare.expireAfter(_spareLifetime, () {
+      if (_waiting[key] != spare) return;
+      _waiting.remove(key);
+      unawaited(spare.end(_log));
+    });
     while (_waiting.length > _spares) {
       ending.add(_waiting.remove(_waiting.keys.first)!);
     }
@@ -1051,6 +1060,19 @@ final class _Claude {
   List<String> turns = const [];
   DateTime idleSince;
 
+  /// Ends it once it has waited its lifetime, while it is kept: a kept
+  /// `claude` holds memory whether or not another call comes.
+  Timer? _expiry;
+
+  /// Runs [expire] after [lifetime] unless it is taken or ended first.
+  void expireAfter(Duration lifetime, void Function() expire) {
+    _expiry?.cancel();
+    _expiry = Timer(lifetime, expire);
+  }
+
+  /// Taken for a call: it no longer expires.
+  void cancelExpiry() => _expiry?.cancel();
+
   void Function(String line)? _onLine;
   void Function()? _onEnded;
   final _unread = <String>[];
@@ -1227,6 +1249,7 @@ final class _Claude {
   /// Ends it at once: kills it and deletes its folder, logging to [log]
   /// when the folder can't be deleted.
   Future<void> end(void Function(String line) log) async {
+    cancelExpiry();
     kill();
     try {
       await finish();
