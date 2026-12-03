@@ -83,6 +83,7 @@ An experiment whose code or raw output survived has a folder here. The folder ho
 | 36 | [contract_test_runs](contract_test_runs/) | 24–25 Nov | 2.1.112, 2.1.325, 2.1.326 | the contract test passes 7 of 7 | raw |
 | 37 | [claude_code_note_placement](claude_code_note_placement/) | 29–30 Nov | 2.1.326 | where the two system notes go; an opening pair makes step 2 read 790 from the cache instead of 0 | raw |
 | 38 | [claude_code_named_tool_deferral](claude_code_named_tool_deferral/) | 30 Nov | 2.1.326 | no way found to defer an MCP tool; a tool named mid-conversation rewrites `tools[]` | raw |
+| 39 | [claude_code_additions_on_a_seat](claude_code_additions_on_a_seat/) | 30 Nov – 1 Dec | 2.1.326 | the model takes the environment note as its own; simple mode signs out; `rate_limit_event` comes before `result`; a seat caches for 1h | raw |
 
 ## The experiments
 
@@ -141,7 +142,7 @@ An experiment whose code or raw output survived has a folder here. The folder ho
     - a `x-anthropic-billing-header: cc_version=…; cc_entrypoint=sdk-cli;` system block, then "You are a Claude agent, built on Anthropic's Claude Agent SDK.", then the caller's prompt, each cached for an hour;
     - `thinking: adaptive`, `context_management` and `max_tokens: 128000`;
     - `metadata.user_id`, holding a device id and a session id.
-- **Driver:** unchanged.
+- **Driver:** unchanged until 0.12.1, which adds a paragraph after the system prompt saying where these additions come from (experiment 39).
 - **Reported** for 2.1.311, whose captures are lost. **Raw** for 2.1.112, 2.1.325 and 2.1.326.
 
 ### 7. cross_version_socket_roundtrip
@@ -467,7 +468,7 @@ An experiment whose code or raw output survived has a folder here. The folder ho
   With the pair, step 2 reuses all of step 1 apart from the trailing date note. So the server reuses an earlier request's cached work up to the first changed block, even though that request's cache mark sat further on.
 - **Unexplained:** plain s2 read 0, where the tool loop's step 2 reads 527, its system prompt and tools (experiment 31). This scenario's system prompt and tools are smaller, and may fall under a minimum the cache will reuse on its own. That's a guess, not checked.
 - **How often it happens:** once per conversation, not every step. In [growing_history_step2_cache_miss](growing_history_step2_cache_miss/)'s `raw/api.jsonl`, messages 0–3 hash differently at step 1 (`026e02c8e998`) than at steps 2 and 3, which hash alike (`80e95e4c7911`). At step 1 the environment note is merged with the tokens-and-date note (1,037 characters). From step 2 on it stands alone (891 characters) and stays that way. Step 2 still reuses the system prompt and tools. It re-writes only the first user message and the environment note, which at a one-sentence opening is a few hundred tokens per conversation.
-- **The cache lasts an hour on a seat.** On 30 Nov, three real calls on seat 1's setup token each wrote their cache as `ephemeral_1h_input_tokens` and none as 5m. Claude Code 2.1.326 asks for 1h for a subscriber on the `sdk` path, unless it's in overage or a server flag sends that model to 5m. The stand-in API's runs ask for 5m only because its sign-in isn't a subscriber.
+- **The cache lasts an hour on a seat.** On 30 Nov, two real calls on seat 1's setup token wrote their cache as `ephemeral_1h_input_tokens` and none as 5m; a third read the first one's back (experiment 39). Claude Code 2.1.326 asks for 1h for a subscriber on the `sdk` path, unless it's in overage or a server flag sends that model to 5m. The stand-in API's runs ask for 5m only because its sign-in isn't a subscriber.
 - **Driver:** not built, and won't be (Nick, 30 Nov). The miss costs a few hundred tokens once per conversation. The fix would open every conversation with an exchange that never happened, and the driver doesn't tell the model things that aren't so.
 - **Raw.** The real runs are `raw/real_<case>.out.jsonl`.
 
@@ -488,10 +489,27 @@ An experiment whose code or raw output survived has a folder here. The folder ho
 - **Driver:** unchanged. It still refuses named tools with `NothingRan`. chat_gpt_driver goes first, if its own probe passes (agreed with chat-gpt-driver-0b and model-vocabulary-9d on 30 Nov).
 - **Raw.**
 
+### 39. claude_code_additions_on_a_seat
+- **30 Nov, 2.1.326, real API on seat 1 with Haiku 5.5; one Opus 5.5 call on 1 Dec; a stand-in pair for simple mode. [Folder](claude_code_additions_on_a_seat/).**
+- **Question:** what does the model make of what Claude Code adds, on the real API? Can `CLAUDE_CODE_SIMPLE=1` remove the additions? Where does `rate_limit_event` arrive, and which cache lifetime does a seat get?
+- **Result:**
+  - Asked where it is, the model names the working folder, shell and OS from Claude Code's environment note, as its own setup. Opus adds that it was told this and hasn't checked it.
+  - `CLAUDE_CODE_SIMPLE=1` empties the trailing system message: no environment note, model line, tokens-left line or date. But on the real API the call fails with `Not logged in · Please run /login` (`authentication_failed`): simple mode doesn't read `CLAUDE_CODE_OAUTH_TOKEN`. So it's no use with a seat.
+  - `rate_limit_event` comes between `message_stop` and `result`, with the five-hour and seven-day windows' use and reset times. A probe that stops at `message_stop` never sees it.
+  - Two Haiku calls wrote their cache as 1h only (825 and 838 tokens), a third read the first one's 825 back, and the Opus call wrote 799 as 1h.
+  - Asked to quote its system prompt, the model gives Claude Code's Agent SDK identity line, then the caller's prompt, then Claude Code's additions, and says it believes it is a Claude agent built on the Agent SDK.
+- **Driver:** 0.12.1 adds the `aboutClaudeCode` paragraph after the system prompt, saying the identity line and the environment notes come from Claude Code and describe a machine the model can't use. https://github.com/intersyntactic/claude_code_driver/pull/42. The driver doesn't read `rate_limit_event` yet.
+- **Unchecked:**
+  - These runs didn't have the paragraph, so its effect on the model's answer is unmeasured.
+  - Whether seat 1 is CAM's account, so whether CAM gets the 1h cache.
+  - Whether a step that ends in tool calls sends `rate_limit_event` at all. Every run here was a plain reply. On a tool-call step the driver stops claude at `message_stop`, while claude waits for a permission; so if the event only comes after that, the driver will see plan usage only on plain replies.
+- **Raw.**
+
 ## Never run
 
 - Searching the 2.1.326 binary for runtime feature flags that could change how `shouldQuery` behaves under a pinned version.
 - Whether `INTERSYNTACTIC_MODEL_SEAT_1` is the same account as CAM's seat.
+- Whether the `aboutClaudeCode` paragraph changes what the model says about its working folder, shell and OS.
 - Real calls and the memory of a kept `claude` on enspyr-syd.
 - Whether claude has its own timeout on `can_use_tool`.
 - The rest of the ~70 control requests.
@@ -529,6 +547,7 @@ Where one finding overturned another, the later one wins unless said otherwise.
    - The request bytes show a `role: "system"` message of its own (experiments 24 and 37, and https://github.com/intersyntactic/claude_code_driver/pull/37).
    - So: Claude Code sends a separate system message, and the cache behaves as if it were attached to the message before it. Request bytes can't show what the server does with it.
 9. **Smaller corrections.**
+   - Experiment 37 said three real calls on 30 Nov each wrote a 1h cache. Two did; the third sent the same request as the first and read its cache back (experiment 39).
    - The last plain-JavaScript release is 2.1.112, not 2.1.125.
    - 0.7.0's cold step 2 read 0 in two of three runs, not every run.
    - A kept `claude` was measured at 231 MB, after an unmeasured "some hundreds of MB".
