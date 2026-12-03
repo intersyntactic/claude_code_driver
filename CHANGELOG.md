@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.12.2
+
+- On checked_json ^0.5.0 and is_model_vocabulary ^0.5.1, where it was checked_json ^0.4.0 (locked at 0.4.0) and is_model_vocabulary ^0.5.0.
+- JSON nested more than 512 objects and lists deep is now refused at both of the driver's doors. A call on the socket nested that deep is answered `nothingRan`, with a reason that starts `not a call:` and says it is nested too deep; before, it was read. A line from Claude Code nested that deep is logged as `unreadable line` and otherwise ignored; before, it was read as an event of no known kind. Both limits come from checked_json 0.4.1 and 0.4.2.
+
 ## 0.12.1
 
 - `claude` now runs in a folder named `empty-folder-no-tool-can-reach-…`, where it was `claude-code-driver-work…`. Claude Code puts this path in a note it adds to the conversation, along with the platform, shell and OS. The new name tells the model what the folder is, not which program made it. Nothing on the wire changes.
