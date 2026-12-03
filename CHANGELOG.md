@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.1
+
+- A live session idle for `sessionLifetime`, or a spare older than `spareLifetime`, is now ended at that time. Before, it was noticed and ended only when the next call arrived, so with no further calls its `claude` ran on: one held 65 MB for 23 h 43 min on a TV with 2 GB of memory.
+- The service reads `CLAUDE_CODE_DRIVER_SESSION_LIFETIME_SECONDS` and `CLAUDE_CODE_DRIVER_SPARE_LIFETIME_SECONDS`, whole seconds above 0, 1800 when unset. Its start-up line now prints both lifetimes.
+
 ## 0.13.0
 
 - A caller that goes away mid-reply no longer ends the driver. Before, the next write to it failed with a broken pipe that nothing caught, and the process exited with every other call in flight. Now the driver stops that call's `claude`, and the call ends as `stoppedPartway` (`the caller went away`) with no one left to read it.

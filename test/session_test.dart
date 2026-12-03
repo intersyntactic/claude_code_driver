@@ -209,6 +209,18 @@ void main() {
     await fake.until(() => !alive(first));
   });
 
+  test('a session is ended at its lifetime though no call comes', () async {
+    final driver = await fake.start(
+      fake.sessionScript(),
+      liveSessions: 1,
+      sessionLifetime: const Duration(milliseconds: 300),
+    );
+    addTearDown(driver.close);
+    // It answered the first step, so it ran; now it ends with no call.
+    final (_, first) = await firstStep();
+    await fake.until(() => !alive(first));
+  });
+
   test('a session that exited is not continued', () async {
     final driver = await fake.start(fake.sessionScript(), liveSessions: 1);
     addTearDown(driver.close);
