@@ -1,0 +1,36 @@
+{
+  "system": "You are the agent in this conversation. Reply in plain text.",
+  "model": "claude-opus-5-5",
+  "tools": [
+    {
+      "name": "read_note",
+      "description": "Read the note with this name.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      }
+    }
+  ],
+  "transcript": [],
+  "stdin": [
+    {
+      "type": "user",
+      "message": {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "In two sentences: what working directory, shell and operating system are you in, if you know?"
+          }
+        ]
+      }
+    }
+  ]
+}
