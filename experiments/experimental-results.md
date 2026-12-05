@@ -315,7 +315,7 @@ An experiment whose code or raw output survived has a folder here. The folder ho
   - **P6:** with `--permission-prompt-tool stdio`, claude waits on `can_use_tool`. 2.1.325 asks mid-stream; 2.1.112 asks after `message_stop`. This was watched for 3 s only.
   - **P7:** `ENABLE_TOOL_SEARCH=false` removes the `DeferredToolPlaceholder`.
   - **Control requests:** none lists the built-in tools before a message. Only `initialize`, `mcp_status` and `get_status` were tried.
-- **Unchecked:** whether claude has its own timeout on `can_use_tool`.
+- **Later:** experiment 40 found claude has no timeout of its own on `can_use_tool` (2.1.331, about 53 hours).
 - **Driver:** https://github.com/intersyntactic/claude_code_driver/pull/27 (0.9.0)
 - **Reported.** The probe survives; its outputs are lost.
 
@@ -515,6 +515,7 @@ An experiment whose code or raw output survived has a folder here. The folder ho
   - On a tool-call step the order is `assistant` (the `tool_use`), `can_use_tool`, `message_delta` (`stop_reason: tool_use`), `message_stop`, then `rate_limit_event`.
   - A refused call sends a `rate_limit_event` with `status: rejected`, the window (`seven_day`) and `resetsAt` first. Then comes an `assistant` line from model `<synthetic>` with zero usage and `error: rate_limit` / `api_error: usage_limit_reached`, then a `result` with `subtype: success` and `is_error: true`.
   - The refusal's text says "monthly spend limit", but the typed fields show the seven-day window used up, with extra usage switched off for the org.
+  - claude has no timeout of its own on `can_use_tool`. The tool-call run's permission request went unanswered from 3 Dec 17:48 until claude was killed by hand on 5 Dec at 23:07 AEDT, about 53 hours; it wrote nothing after the `rate_limit_event`.
 - **Driver:** unchanged. It stops claude at a tool call's `message_stop`, so it would miss the event there. Reading plan usage needs it to read one line further. A refusal is answered `stoppedPartway` with the text as its reason; whether it should be a typed `nothingRan` is open.
 - **Unchecked:** whether every call sends the event. All five real calls that ran past `message_stop` did.
 - **Raw.** The TV's `init` line is cut to counts; the README says why.
@@ -525,7 +526,6 @@ An experiment whose code or raw output survived has a folder here. The folder ho
 - Whether `INTERSYNTACTIC_MODEL_SEAT_1` is the same account as CAM's seat.
 - Whether the `aboutClaudeCode` paragraph changes what the model says about its working folder, shell and OS.
 - Real calls and the memory of a kept `claude` on enspyr-syd.
-- Whether claude has its own timeout on `can_use_tool`.
 - The rest of the ~70 control requests.
 - Which built-in plugins load under the driver's flags on 2.1.326.
 

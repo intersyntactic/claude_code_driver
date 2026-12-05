@@ -7,7 +7,7 @@ Where Claude Code's `rate_limit_event` comes in two cases experiment 39 didn't c
 | files | what they are |
 |---|---|
 | `tool_step.json` | the scenario: one `read_note` tool, and "Read the note named zebra and tell me what it says." |
-| `tool_step.out.jsonl` | real API, seat 1, Haiku 5.5, Claude Code 2.1.331, through [`../probes/bin/replay_scenario.dart`](../probes/bin/replay_scenario.dart) with `STOP_AFTER=2`, so the probe didn't stop claude at `message_stop`. Nothing answered the permission request, so the probe's 90 s timeout ended it |
+| `tool_step.out.jsonl` | real API, seat 1, Haiku 5.5, Claude Code 2.1.331, through [`../probes/bin/replay_scenario.dart`](../probes/bin/replay_scenario.dart) with `STOP_AFTER=2`, so the probe didn't stop claude at `message_stop`. Nothing answered the permission request, so no `result` came and the probe waited on it; claude was killed by hand two days later, which is why the file has no `WROTE` or `EXIT` line. The probe now has one deadline for the whole run (`DEADLINE_SECONDS`) |
 | `tv_refusal.out.jsonl` | the LG TV's seat while over its weekly limit, Claude Code 2.1.334 on aarch64, Sonnet 5.5. Run by hand by the TV's session, not through the driver or a probe |
 
 The TV run was a plain `claude -p --input-format stream-json --output-format stream-json --verbose` with a throwaway config folder and the seat's token. It didn't use the driver's flags: its `init` offered 22 built-in tools. Its `init` line is cut down here to the version, model and counts, because the full lists name the TV's own skills, commands and plugins.

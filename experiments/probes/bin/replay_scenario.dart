@@ -19,7 +19,8 @@ import 'package:claude_code_driver_probes/stand_in_mcp_server.dart';
 /// Environment: PORT sends claude to a stand-in API on that port, otherwise
 /// the real one with the setup token in T. WORK is a fixed working folder
 /// shared by every run. PASS_ENV=A,B copies those variables to claude.
-/// MCP_CONFIG replaces the `--mcp-config` JSON; its server must still be
+/// DEADLINE_SECONDS (default 300) kills claude if the run hasn't ended by
+/// then, and writes `DEADLINE` to `<out.jsonl>`. MCP_CONFIG replaces the `--mcp-config` JSON; its server must still be
 /// the SDK server [standInServerName], which this program answers. The
 /// switches STEP, STATUS and OLD are in [ProbeSwitch]; with OLD, `<claude>`
 /// may be `node` with cli.js in CLIJS.
@@ -132,6 +133,21 @@ Future<void> main(List<String> args) async {
 
   final done = Completer<void>();
   var stopped = false;
+  void stop() {
+    stopped = true;
+    p.kill(ProcessSignal.sigkill);
+  }
+
+  // One deadline for the whole run: a claude waiting on a permission that is
+  // never answered sends no result, so no later step would end it.
+  final deadline = Duration(
+    seconds: int.tryParse(env['DEADLINE_SECONDS'] ?? '') ?? 300,
+  );
+  final deadlineTimer = Timer(deadline, () {
+    if (stopped) return;
+    out.writeln('DEADLINE ${deadline.inSeconds} s');
+    stop();
+  });
   var results = 0;
   final userLines = [
     for (final l in stdinLines)
@@ -157,10 +173,7 @@ Future<void> main(List<String> args) async {
       {'type': 'result'} => results >= userLines,
       _ => false,
     };
-    if (!stopped && end) {
-      stopped = true;
-      p.kill(ProcessSignal.sigkill);
-    }
+    if (!stopped && end) stop();
   }, onDone: done.complete);
   p.stderr.transform(utf8.decoder).listen((s) => out.writeln('STDERR $s'));
 
@@ -175,6 +188,7 @@ Future<void> main(List<String> args) async {
   }
   final writing = Stopwatch()..start();
   for (final (i, line) in stdinLines.indexed) {
+    if (stopped) break;
     final before = results;
     send(line);
     final appendOnly = switch (line) {
@@ -197,10 +211,8 @@ Future<void> main(List<String> args) async {
     }
   }
   out.writeln('WROTE ${writing.elapsedMilliseconds} ms');
-  await done.future.timeout(
-    const Duration(seconds: 90),
-    onTimeout: () => p.kill(ProcessSignal.sigkill),
-  );
+  await done.future;
+  deadlineTimer.cancel();
   out.writeln('EXIT ${await p.exitCode}');
   await out.close();
   await dir.delete(recursive: true);
