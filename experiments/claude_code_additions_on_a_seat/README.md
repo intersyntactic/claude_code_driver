@@ -44,7 +44,7 @@ The stand-in runs use a different scenario (system prompt `You are an agent. Use
 
 - Whether the driver's `aboutClaudeCode` paragraph changes what the model says to the same question. No run here has it.
 - Whether seat 1 is the same account as CAM's seat, so whether CAM gets the 1h cache too.
-- Whether a step that ends in tool calls sends `rate_limit_event`, and when. Every run here was a plain reply. The driver stops claude at `message_stop` on a tool-call step, so an event that comes only after it would never be seen.
+- Whether a step that ends in tool calls sends `rate_limit_event`, and when. Every run here was a plain reply. Answered in [rate_limit_event_on_tool_steps_and_refusals](../rate_limit_event_on_tool_steps_and_refusals/): it does, on the line after `message_stop`.
 
 ## Scrub
 
