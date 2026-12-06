@@ -472,7 +472,10 @@ void main() {
       ),
       request: withTools(const [UserSaid('x')]),
     );
-    expect(stopped(outcome), contains('claude code asked the model again'));
+    expect(
+      stopped(outcome),
+      contains('claude code went on without the runner\'s permission'),
+    );
   });
 
   test('a call to a tool that was not offered stops partway', () async {
