@@ -50,11 +50,13 @@ between an offered tool and anything running:
    offering exactly the call's tools, and no model turn runs.
 5. **Permission never comes.** With `--permission-prompt-tool stdio`,
    claude asks the driver before it runs an offered tool, and waits. The
-   driver never answers. Once the model's message ends, it kills `claude`.
+   driver never answers. Once the model's message ends, and Claude Code's
+   rate limits arrive (or 2 s pass), it kills `claude`.
    Without this, claude answers a call itself and asks the model again
    within about 10 ms.
-6. **The server runs nothing.** Its handler for a tool call answers "not
-   run" and logs an alarm. It is only reached if permission were granted.
+6. **The server runs nothing.** A request to run a tool is never answered:
+   it is logged as an alarm, `claude` is killed, and the call stops partway.
+   It is only reached if permission were granted.
 
 A call to a tool that was not offered is answered by Claude Code itself,
 with no permission asked, after which it may ask the model again, so such

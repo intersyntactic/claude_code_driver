@@ -10,7 +10,7 @@ dependencies:
   claude_code_runner:
     git:
       url: https://github.com/enspyrco/claude_code_runner
-      ref: 842957adf8699649cf36fa5b5a7f17e9e6f08d2c
+      ref: f9f8566c96495e43c1a7994a6dea9cd932691afd
   is_claude_code_driver:
     path: ../..
   is_model_vocabulary: ^0.5.1

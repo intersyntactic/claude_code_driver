@@ -851,7 +851,7 @@ void main() {
       ClaudeCodeLauncher.arguments(
         ClaudeModel.parse(haiku.value)!,
         ClaudeCodeFlags.everyFlag,
-        systemPromptFile: '$scratch/system-prompt',
+        systemPromptFile: File('$scratch/system-prompt'),
       ),
     );
     expect(args.sublist(0, 4), ['-p', '--tools', '', '--restricted']);
@@ -1173,7 +1173,9 @@ void main() {
       ClaudeCodeLauncher.arguments(
           ClaudeModel.parse(haiku.value)!,
           ClaudeCodeFlags.everyFlag,
-          systemPromptFile: '${fake.noted('scratch').trim()}/system-prompt',
+          systemPromptFile: File(
+            '${fake.noted('scratch').trim()}/system-prompt',
+          ),
         )
         ..remove('--restricted')
         ..remove('--safe-mode'),

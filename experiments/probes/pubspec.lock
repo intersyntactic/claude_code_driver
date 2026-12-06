@@ -13,8 +13,8 @@ packages:
     dependency: "direct main"
     description:
       path: "."
-      ref: "842957adf8699649cf36fa5b5a7f17e9e6f08d2c"
-      resolved-ref: "842957adf8699649cf36fa5b5a7f17e9e6f08d2c"
+      ref: f9f8566c96495e43c1a7994a6dea9cd932691afd
+      resolved-ref: f9f8566c96495e43c1a7994a6dea9cd932691afd
       url: "https://github.com/enspyrco/claude_code_runner"
     source: git
     version: "0.1.0"
@@ -24,7 +24,7 @@ packages:
       path: "../.."
       relative: true
     source: path
-    version: "0.13.3"
+    version: "0.14.0"
   is_model_vocabulary:
     dependency: "direct main"
     description:
