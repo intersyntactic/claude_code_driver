@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:claude_code_runner/claude_code_runner.dart'
+    show ClaudeCodeFlags, ClaudeCodeSetupToken;
 import 'package:is_claude_code_driver/is_claude_code_driver.dart';
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
 import 'package:is_model_vocabulary/is_model_vocabulary.dart';
@@ -27,6 +29,16 @@ String delta(String text) => jsonEncode({
     'type': 'content_block_delta',
     'index': 0,
     'delta': {'type': 'text_delta', 'text': text},
+  },
+});
+
+/// A seat's rate limits as Claude Code reports them, allowed.
+String rateLimit() => jsonEncode({
+  'type': 'rate_limit_event',
+  'rate_limit_info': {
+    'status': 'allowed',
+    'rateLimitType': 'five_hour',
+    'resetsAt': 1796283000,
   },
 });
 

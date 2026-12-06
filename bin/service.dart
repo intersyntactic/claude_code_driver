@@ -24,6 +24,7 @@ library;
 import 'dart:async';
 import 'dart:io';
 
+import 'package:claude_code_runner/claude_code_runner.dart';
 import 'package:is_claude_code_driver/is_claude_code_driver.dart';
 import 'package:is_model_vocabulary/is_model_vocabulary.dart';
 import 'package:is_unix_socket_user_check/is_unix_socket_user_check.dart';
@@ -43,7 +44,7 @@ Future<void> main() async {
       _uidOf(caller) ??
       _fail('no user $caller, or one that names no real user');
   final version =
-      await ClaudeCodeDriver.versionOf(claude) ??
+      await ClaudeCodeVersion.of(claude) ??
       _fail('$claude --version did not answer with a version');
   final flags =
       ClaudeCodeFlags.forVersion(version) ??
@@ -58,9 +59,9 @@ Future<void> main() async {
     env,
     'CLAUDE_CODE_DRIVER_SPARE_LIFETIME_SECONDS',
   );
-  final Map<ModelSignInName, Credential> signIns;
+  final Map<ModelSignInName, ClaudeCodeSignIn> signIns;
   try {
-    signIns = await Credential.load(Directory(credentials));
+    signIns = await loadSignIns(Directory(credentials));
   } on Exception catch (e) {
     _fail('$e');
   }

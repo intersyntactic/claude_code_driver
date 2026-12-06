@@ -1,21 +1,6 @@
-import 'dart:convert';
-
 import 'package:checked_json/checked_json.dart';
+import 'package:claude_code_runner/claude_code_runner.dart' as runner;
 import 'package:is_model_vocabulary/is_model_vocabulary.dart';
-
-/// The name of the MCP server through which the caller's tools are offered.
-/// The model sees each tool as `mcp__tools__<name>`.
-const toolServer = 'tools';
-
-/// What Claude Code puts before an offered tool's name.
-const offeredPrefix = 'mcp__${toolServer}__';
-
-/// The longest name a tool can be offered under: the Messages API takes
-/// 64 characters, [offeredPrefix] included.
-const longestToolName = 64 - offeredPrefix.length;
-
-/// [name] as the model is offered it and calls it.
-String offeredName(String name) => '$offeredPrefix$name';
 
 /// The [ModelRequest] in [request], which takes one of two shapes:
 /// - `{tools, turns}`, is_model_vocabulary's request;
@@ -74,12 +59,18 @@ ModelRequest _decoded(String request) {
 /// offers every tool in full, so it has no way to hold one back.
 const namedToolsRefused = 'this driver offers no tool by name alone';
 
-/// Who says a message to Claude Code.
-enum MessageRole { user, assistant }
-
-/// One message as Claude Code's stdin carries it: who says it, and its
-/// content blocks as the Messages API spells them.
-typedef ClaudeMessage = ({MessageRole role, List<Object?> content});
+/// [tool] as the runner offers it, or a [FormatException] when its name is
+/// longer than Claude Code can offer.
+runner.OfferedTool offeredToolOf(OfferedTool tool) => runner.OfferedTool(
+  name:
+      runner.ToolName.parse(tool.name.value) ??
+      (throw FormatException(
+        'tool ${tool.name} is longer than the ${runner.longestToolName} '
+        'characters Claude Code can offer',
+      )),
+  description: tool.description,
+  inputSchema: tool.inputSchema,
+);
 
 /// [turns] as the messages Claude Code is handed, oldest first, each turn
 /// a block of its own, turns of one side in a row one message. The last is
@@ -93,23 +84,45 @@ typedef ClaudeMessage = ({MessageRole role, List<Object?> content});
 /// answered once, by the turns straight after it, and those answers come
 /// before anything the person says there. A turn carrying a continuation
 /// is refused too: this driver never makes one, so it would be another
-/// provider's, which the model here can't read.
-List<ClaudeMessage> messagesOf(List<ModelTurn> turns) {
+/// provider's, which the model here can't read. So is a call to a tool
+/// whose name Claude Code could not have offered.
+List<runner.ClaudeMessage> messagesOf(List<ModelTurn> turns) {
   if (turns.isEmpty) throw const FormatException('no turns');
-  final messages = <ClaudeMessage>[];
+  final messages = <runner.ClaudeMessage>[];
+  var said = <runner.UserBlock>[];
+  var agent = <runner.AssistantBlock>[];
+  void endSaid() {
+    if (said.isEmpty) return;
+    messages.add(
+      runner.UserMessage([
+        ...said,
+        if (said.last is runner.ToolResultBlock)
+          const runner.TextBlock(endOfToolResultsLine),
+      ]),
+    );
+    said = [];
+  }
+
+  void endAgent() {
+    if (agent.isEmpty) return;
+    messages.add(runner.AssistantMessage(agent));
+    agent = [];
+  }
+
+  void addSaid(runner.UserBlock block) {
+    endAgent();
+    said.add(block);
+  }
+
+  void addAgent(runner.AssistantBlock block) {
+    endSaid();
+    agent.add(block);
+  }
+
   // The calls of the last agent turn still waiting for an answer, and the
   // index of that turn.
   final waiting = <ToolCallId>{};
   var calledAt = -1;
-  void add(MessageRole role, Object? block) {
-    if (messages.lastOrNull case (role: final r, :final content)
-        when r == role) {
-      content.add(block);
-    } else {
-      messages.add((role: role, content: [block]));
-    }
-  }
-
   for (final (i, turn) in turns.indexed) {
     switch (turn) {
       case UserSaid(:final text):
@@ -119,21 +132,20 @@ List<ClaudeMessage> messagesOf(List<ModelTurn> turns) {
             '$calledAt is answered',
           );
         }
-        add(MessageRole.user, {'type': 'text', 'text': text});
+        addSaid(runner.TextBlock(text));
       case ToolAnswered(:final callId, :final result):
         if (!waiting.remove(callId)) {
           throw FormatException(
             'turn $i answers $callId, which no call before it waits on',
           );
         }
-        add(MessageRole.user, {
-          'type': 'tool_result',
-          'tool_use_id': callId.value,
-          'content': [
-            {'type': 'text', 'text': toolResultText(result)},
-          ],
-          if (result is! ToolRan) 'is_error': true,
-        });
+        addSaid(
+          runner.ToolResultBlock(
+            toolUseId: _callId(callId, i),
+            text: toolResultText(result),
+            isError: result is! ToolRan,
+          ),
+        );
       case AgentSaid() || AgentCalledTools() when waiting.isNotEmpty:
         throw FormatException(
           'turn $i: the agent speaks before every call of turn $calledAt '
@@ -141,26 +153,30 @@ List<ClaudeMessage> messagesOf(List<ModelTurn> turns) {
         );
       case AgentSaid(:final text):
         if (text.isEmpty) throw FormatException('turn $i says nothing');
-        add(MessageRole.assistant, {'type': 'text', 'text': text});
+        addAgent(runner.TextBlock(text));
       case AgentCalledTools(:final text, :final calls, :final continuation):
         if (continuation != null) {
           throw FormatException(
             'turn $i carries a continuation this driver did not make',
           );
         }
-        if (text.isNotEmpty) {
-          add(MessageRole.assistant, {'type': 'text', 'text': text});
-        }
+        if (text.isNotEmpty) addAgent(runner.TextBlock(text));
         for (final call in calls) {
           if (!waiting.add(call.id)) {
             throw FormatException('turn $i calls ${call.id} twice');
           }
-          add(MessageRole.assistant, {
-            'type': 'tool_use',
-            'id': call.id.value,
-            'name': offeredName(call.name.asSent),
-            'input': call.input.object.asUncheckedMap(),
-          });
+          addAgent(
+            runner.ToolUseBlock(
+              id: _callId(call.id, i),
+              name:
+                  runner.ToolName.parse(call.name.asSent) ??
+                  (throw FormatException(
+                    'turn $i calls ${call.name.asSent}, which Claude Code '
+                    'could not have offered',
+                  )),
+              input: call.input.object,
+            ),
+          );
         }
         calledAt = i;
       case NamedToolsDefined():
@@ -175,17 +191,18 @@ List<ClaudeMessage> messagesOf(List<ModelTurn> turns) {
                 '${waiting.join(' ')}',
     );
   }
-  if (messages.last.role == MessageRole.assistant) {
+  if (agent.isNotEmpty) {
     throw const FormatException('the request ends with the agent\'s turn');
   }
-  for (final (:role, :content) in messages) {
-    if (content.last case {'type': 'tool_result'}
-        when role == MessageRole.user) {
-      content.add(const {'type': 'text', 'text': endOfToolResultsLine});
-    }
-  }
+  endSaid();
   return messages;
 }
+
+/// [id] as the runner's call id. Both keep the same rule, so this fails
+/// only if one of them changes it.
+runner.ToolCallId _callId(ToolCallId id, int turn) =>
+    runner.ToolCallId.parse(id.value) ??
+    (throw FormatException('turn $turn: call id $id is unreadable'));
 
 /// The text block after a message's last tool result. Claude Code follows
 /// the last message, the one being answered, with a system note (tokens
@@ -193,28 +210,6 @@ List<ClaudeMessage> messagesOf(List<ModelTurn> turns) {
 /// has no note after it. Without this block that difference would land in
 /// the tool result's own bytes, and the prompt cache would stop there.
 const endOfToolResultsLine = '[end of tool results]';
-
-/// The one line written to Claude Code's stdin for [message], the [index]th
-/// of its conversation. A user message that is not [last] is only appended:
-/// `shouldQuery: false` asks no model turn of it, and Claude Code
-/// acknowledges it with a result that used no model. An assistant message
-/// is appended at once and acknowledged by nothing. [last] is the message
-/// the model answers.
-///
-/// An assistant message carries an id of its own, from its place in the
-/// conversation: Claude Code joins assistant messages that share an id,
-/// and 2.1.112 reads two with none as sharing one, joining two turns into
-/// one.
-String stdinLine(
-  ClaudeMessage message, {
-  required int index,
-  required bool last,
-}) =>
-    '${jsonEncode({
-      'type': message.role.name,
-      if (message.role == MessageRole.user && !last) 'shouldQuery': false,
-      'message': {if (message.role == MessageRole.assistant) 'id': 'msg_turn_$index', 'role': message.role.name, 'content': message.content},
-    })}\n';
 
 /// The first line of every tool result the model reads, written by the
 /// driver alone, so text from outside never comes first: a fetched page

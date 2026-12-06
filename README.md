@@ -6,6 +6,8 @@ loops hold no model credential and have no network; they propose a call,
 the airlock decides it, and this driver is the only piece that reaches
 Anthropic.
 
+Running Claude Code is done by [claude_code_runner](https://github.com/enspyrco/claude_code_runner): the flags and environment below, the stream-json protocol, planting turns one at a time, and the checks that what ran is what was asked. That package depends on nothing of intersyntactic's and adds no text of its own. This driver adds what is intersyntactic's: the socket and its one caller, the airlock's call and turns, the paragraph after the system prompt, the outcome, and which `claude`s to keep warm. It checks again that `claude` offered only the tools asked for, so a change in the runner can't open one without the driver noticing.
+
 It is named for what it runs: the Claude Code agent, with its own tools,
 config dir and a seat licensed to one person. A call by API key would be a
 driver of its own.
@@ -72,7 +74,7 @@ to another model. `ENABLE_TOOL_SEARCH=false` stops Claude Code sending the
 model a placeholder tool, `DeferredToolPlaceholder`, that init does not
 list.
 
-The full command, from `ClaudeCodeDriver.arguments`:
+The full command, from claude_code_runner's `ClaudeCodeLauncher.arguments`:
 
 ```
 claude -p --tools "" --restricted --safe-mode --strict-mcp-config \
@@ -298,7 +300,7 @@ on Node 24 with a warm compile cache), each step after it 3.1–3.2 s.
 
 No native Claude Code is built for riscv64. 2.1.112 is its last release in
 plain JavaScript (`cli.js`), which runs on any Node, and the driver accepts
-it alongside 2.1.311 and later; `ClaudeCodeFlags` names what each accepts.
+it alongside 2.1.311 and later; claude_code_runner's `ClaudeCodeFlags` names what each accepts.
 It has no `--safe-mode` or `--restricted`, so the driver leaves both out.
 With the rest, a check that planted a CLAUDE.md, `CLAUDE.local.md`,
 `.claude/CLAUDE.md`, skills, agents, commands, an output style,
@@ -327,7 +329,7 @@ NODE_COMPILE_CACHE=/var/cache/claude-code-driver/node exec \
 
 ## Sign-ins
 
-`Credential.load(directory)` reads every file in `directory`, one per model
+`loadSignIns(directory)` reads every file in `directory`, one per model
 sign-in, each named for it: the layout of systemd's `LoadCredential=` in
 `$CREDENTIALS_DIRECTORY`. A file is exactly:
 
