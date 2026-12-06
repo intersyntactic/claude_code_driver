@@ -23,6 +23,8 @@ An experiment whose code or raw output survived has a folder here. The folder ho
 - **2.1.323:** on the Mac next.
 - **2.1.325:** on the Mac from 24 Nov 09:26.
 - **2.1.326:** on the Mac from 25 Nov; it updated itself mid-session. enspyr-syd also runs 2.1.326, an unpinned global npm install.
+- **2.1.331 and 2.1.332:** on the Mac on 3 Dec and 5 Dec; it keeps updating itself.
+- **2.1.334:** on the LG TV (aarch64, native) on 3 Dec.
 - **2.1.112:** on the VisionFive 2 (riscv64). It's the last plain-JavaScript release, so the last that runs there.
 
 "Stand-in API" means [`probes/bin/stand_in_anthropic_api.dart`](probes/bin/stand_in_anthropic_api.dart), reached through `ANTHROPIC_BASE_URL`. It logs every request body and streams a canned reply, so it shows exactly what Claude Code sends. It can't show what the real API does with a request, such as cache hits. "Real API" means a real seat.
@@ -84,6 +86,7 @@ An experiment whose code or raw output survived has a folder here. The folder ho
 | 37 | [claude_code_note_placement](claude_code_note_placement/) | 29–30 Nov | 2.1.326 | where the two system notes go; an opening pair makes step 2 read 790 from the cache instead of 0 | raw |
 | 38 | [claude_code_named_tool_deferral](claude_code_named_tool_deferral/) | 30 Nov | 2.1.326 | no way found to defer an MCP tool; a tool named mid-conversation rewrites `tools[]` | raw |
 | 39 | [claude_code_additions_on_a_seat](claude_code_additions_on_a_seat/) | 30 Nov – 1 Dec | 2.1.326 | the model takes the environment note as its own; simple mode signs out; `rate_limit_event` comes before `result`; a seat caches for 1h | raw |
+| 40 | [rate_limit_event_on_tool_steps_and_refusals](rate_limit_event_on_tool_steps_and_refusals/) | 3 Dec | 2.1.331, 2.1.334 | a tool step sends `rate_limit_event` after `message_stop`; a refusal sends a typed `rejected` event before its text | raw |
 
 ## The experiments
 
@@ -312,7 +315,7 @@ An experiment whose code or raw output survived has a folder here. The folder ho
   - **P6:** with `--permission-prompt-tool stdio`, claude waits on `can_use_tool`. 2.1.325 asks mid-stream; 2.1.112 asks after `message_stop`. This was watched for 3 s only.
   - **P7:** `ENABLE_TOOL_SEARCH=false` removes the `DeferredToolPlaceholder`.
   - **Control requests:** none lists the built-in tools before a message. Only `initialize`, `mcp_status` and `get_status` were tried.
-- **Unchecked:** whether claude has its own timeout on `can_use_tool`.
+- **Later:** experiment 40 found claude has no timeout of its own on `can_use_tool` (2.1.331, about 53 hours).
 - **Driver:** https://github.com/intersyntactic/claude_code_driver/pull/27 (0.9.0)
 - **Reported.** The probe survives; its outputs are lost.
 
@@ -502,8 +505,20 @@ An experiment whose code or raw output survived has a folder here. The folder ho
 - **Unchecked:**
   - These runs didn't have the paragraph, so its effect on the model's answer is unmeasured.
   - Whether seat 1 is CAM's account, so whether CAM gets the 1h cache.
-  - Whether a step that ends in tool calls sends `rate_limit_event` at all. Every run here was a plain reply. On a tool-call step the driver stops claude at `message_stop`, while claude waits for a permission; so if the event only comes after that, the driver will see plan usage only on plain replies.
+  - Whether a step that ends in tool calls sends `rate_limit_event` at all. Every run here was a plain reply. Answered by experiment 40: it does, on the line after `message_stop`.
 - **Raw.**
+
+### 40. rate_limit_event_on_tool_steps_and_refusals
+- **3 Dec. Real API on seat 1, Haiku 5.5, 2.1.331; and the LG TV's seat, over its limit, Sonnet 5.5, 2.1.334, run by hand. [Folder](rate_limit_event_on_tool_steps_and_refusals/).**
+- **Question:** does a step that ends in a tool call send `rate_limit_event`, and when? What does Claude Code send when a seat is over its limit?
+- **Result:**
+  - On a tool-call step the order is `assistant` (the `tool_use`), `can_use_tool`, `message_delta` (`stop_reason: tool_use`), `message_stop`, then `rate_limit_event`.
+  - A refused call sends a `rate_limit_event` with `status: rejected`, the window (`seven_day`) and `resetsAt` first. Then comes an `assistant` line from model `<synthetic>` with zero usage and `error: rate_limit` / `api_error: usage_limit_reached`, then a `result` with `subtype: success` and `is_error: true`.
+  - The refusal's text says "monthly spend limit", but the typed fields show the seven-day window used up, with extra usage switched off for the org.
+  - claude has no timeout of its own on `can_use_tool`. The tool-call run's permission request went unanswered from 3 Dec 17:48 until claude was killed by hand on 5 Dec at 23:07 AEDT, about 53 hours; it wrote nothing after the `rate_limit_event`.
+- **Driver:** unchanged. It stops claude at a tool call's `message_stop`, so it would miss the event there. Reading plan usage needs it to read one line further. A refusal is answered `stoppedPartway` with the text as its reason; whether it should be a typed `nothingRan` is open.
+- **Unchecked:** whether every call sends the event. All five real calls that ran past `message_stop` did.
+- **Raw.** The TV's `init` line is cut to counts; the README says why.
 
 ## Never run
 
@@ -511,7 +526,6 @@ An experiment whose code or raw output survived has a folder here. The folder ho
 - Whether `INTERSYNTACTIC_MODEL_SEAT_1` is the same account as CAM's seat.
 - Whether the `aboutClaudeCode` paragraph changes what the model says about its working folder, shell and OS.
 - Real calls and the memory of a kept `claude` on enspyr-syd.
-- Whether claude has its own timeout on `can_use_tool`.
 - The rest of the ~70 control requests.
 - Which built-in plugins load under the driver's flags on 2.1.326.
 
