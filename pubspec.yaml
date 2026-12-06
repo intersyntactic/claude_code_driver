@@ -17,7 +17,7 @@ dependencies:
   claude_code_runner:
     git:
       url: https://github.com/enspyrco/claude_code_runner
-      ref: d9d1918457f5ad4e6c8e4c0540d2d29a73a2c430
+      ref: 9ed3f0fcd529b6556934ac4e64085b5533ad7a90
   is_outcome_vocabulary: ^0.1.0
   is_model_vocabulary: ^0.5.1
   is_unix_socket_user_check: ^0.2.1

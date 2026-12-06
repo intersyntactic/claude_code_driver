@@ -13,8 +13,8 @@ packages:
     dependency: "direct main"
     description:
       path: "."
-      ref: d9d1918457f5ad4e6c8e4c0540d2d29a73a2c430
-      resolved-ref: d9d1918457f5ad4e6c8e4c0540d2d29a73a2c430
+      ref: "9ed3f0fcd529b6556934ac4e64085b5533ad7a90"
+      resolved-ref: "9ed3f0fcd529b6556934ac4e64085b5533ad7a90"
       url: "https://github.com/enspyrco/claude_code_runner"
     source: git
     version: "0.1.0"
