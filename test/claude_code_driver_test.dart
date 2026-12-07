@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:checked_json/checked_json.dart';
+import 'package:claude_code_runner/claude_code_runner.dart'
+    show ClaudeCodeFlags, ClaudeCodeLauncher, ClaudeModel;
 import 'package:is_claude_code_driver/is_claude_code_driver.dart';
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
 import 'package:is_model_vocabulary/is_model_vocabulary.dart';
@@ -417,8 +419,8 @@ void main() {
             ('toolu_1', 'mcp__tools__fetch_page', {'url': 'https://e.x/1'}),
             ('toolu_2', 'mcp__tools__fetch_page', {'url': 'https://e.x/2'}),
           ]),
-          // What Claude Code would go on to if it were not stopped.
-          delta('asked again'),
+          // Claude Code's rate limits come on the line after the message.
+          rateLimit(),
           result('never'),
         ],
         mcpTools: ['fetch_page'],
@@ -452,6 +454,28 @@ void main() {
     );
     expect([for (final p in reported) p.text], ['Let me look.']);
     expect(log, isEmpty, reason: 'a proposal is a claude killed as it must be');
+  });
+
+  test('stops partway when claude asks the model again after the tool calls, '
+      'before its rate limits', () async {
+    final (outcome, _) = await ask(
+      fake.script(
+        [
+          init(['mcp__tools__fetch_page']),
+          ...proposing('', [
+            ('toolu_1', 'mcp__tools__fetch_page', {'url': 'https://e.x/1'}),
+          ]),
+          delta('asked again'),
+          result('never'),
+        ],
+        mcpTools: ['fetch_page'],
+      ),
+      request: withTools(const [UserSaid('x')]),
+    );
+    expect(
+      stopped(outcome),
+      contains('claude code went on without the runner\'s permission'),
+    );
   });
 
   test('a call to a tool that was not offered stops partway', () async {
@@ -827,10 +851,10 @@ void main() {
     final args = fake.noted('args').split('\x00')..removeLast();
     expect(
       args,
-      ClaudeCodeDriver.arguments(
-        haiku,
+      ClaudeCodeLauncher.arguments(
+        ClaudeModel.parse(haiku.value)!,
         ClaudeCodeFlags.everyFlag,
-        systemPromptFile: '$scratch/system-prompt',
+        systemPromptFile: File('$scratch/system-prompt'),
       ),
     );
     expect(args.sublist(0, 4), ['-p', '--tools', '', '--restricted']);
@@ -1097,7 +1121,7 @@ void main() {
       );
       expect(
         stopped(outcome),
-        'claude code asked the model before every turn was written',
+        'claude code asked the model before every message was written',
       );
       expect(reported, isEmpty);
       expect(log.first, contains('ALARM: claude code asked the model before'));
@@ -1149,34 +1173,15 @@ void main() {
     final args = fake.noted('args').split('\x00')..removeLast();
     expect(
       args,
-      ClaudeCodeDriver.arguments(
-          haiku,
+      ClaudeCodeLauncher.arguments(
+          ClaudeModel.parse(haiku.value)!,
           ClaudeCodeFlags.everyFlag,
-          systemPromptFile: '${fake.noted('scratch').trim()}/system-prompt',
+          systemPromptFile: File(
+            '${fake.noted('scratch').trim()}/system-prompt',
+          ),
         )
         ..remove('--restricted')
         ..remove('--safe-mode'),
     );
-  });
-
-  test('compares versions', () {
-    expect(ClaudeCodeDriver.atLeast('2.1.326', '2.1.311'), isTrue);
-    expect(ClaudeCodeDriver.atLeast('2.1.311', '2.1.311'), isTrue);
-    expect(ClaudeCodeDriver.atLeast('2.1.99', '2.1.311'), isFalse);
-    expect(ClaudeCodeDriver.atLeast('3.0.0', '2.1.311'), isTrue);
-  });
-
-  test('knows the flags of only the versions it was checked against', () {
-    for (final (version, flags) in [
-      ('2.1.311', ClaudeCodeFlags.everyFlag),
-      ('2.1.326', ClaudeCodeFlags.everyFlag),
-      ('3.0.0', ClaudeCodeFlags.everyFlag),
-      ('2.1.112', ClaudeCodeFlags.withoutSafeModeOrRestricted),
-      ('2.1.111', null),
-      ('2.1.113', null),
-      ('2.1.310', null),
-    ]) {
-      expect(ClaudeCodeFlags.forVersion(version), flags, reason: version);
-    }
   });
 }

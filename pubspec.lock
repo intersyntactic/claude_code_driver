@@ -49,6 +49,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.5.0"
+  claude_code_runner:
+    dependency: "direct main"
+    description:
+      name: claude_code_runner
+      sha256: "27a573f6e65aaa852d074473c5d8516d2f6197a3636c70376c64af4ce88bfbdd"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.1.0"
   cli_config:
     dependency: transitive
     description:

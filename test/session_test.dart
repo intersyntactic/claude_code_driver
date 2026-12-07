@@ -187,7 +187,7 @@ void main() {
     addTearDown(driver.close);
     expect(
       await ask([('user', 'task')]),
-      'stopped: claude code summarised the conversation in place of its turns',
+      'stopped: claude code summarised the conversation in place of its messages',
     );
     await fake.until(() => !alive(fake.reads.single));
   });
