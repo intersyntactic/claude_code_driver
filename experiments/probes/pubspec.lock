@@ -12,11 +12,10 @@ packages:
   claude_code_runner:
     dependency: "direct main"
     description:
-      path: "."
-      ref: "9ed3f0fcd529b6556934ac4e64085b5533ad7a90"
-      resolved-ref: "9ed3f0fcd529b6556934ac4e64085b5533ad7a90"
-      url: "https://github.com/enspyrco/claude_code_runner"
-    source: git
+      name: claude_code_runner
+      sha256: "27a573f6e65aaa852d074473c5d8516d2f6197a3636c70376c64af4ce88bfbdd"
+      url: "https://pub.dev"
+    source: hosted
     version: "0.1.0"
   is_claude_code_driver:
     dependency: "direct main"

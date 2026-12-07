@@ -7,10 +7,7 @@ environment:
 
 dependencies:
   checked_json: ^0.5.0
-  claude_code_runner:
-    git:
-      url: https://github.com/enspyrco/claude_code_runner
-      ref: 9ed3f0fcd529b6556934ac4e64085b5533ad7a90
+  claude_code_runner: ^0.1.0
   is_claude_code_driver:
     path: ../..
   is_model_vocabulary: ^0.5.1
