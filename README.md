@@ -12,11 +12,13 @@ It is named for what it runs: the Claude Code agent, with its own tools,
 config dir and a seat licensed to one person. A call by API key would be a
 driver of its own.
 
-Much of what follows rests on how Claude Code was seen to behave. Every
-experiment behind it, with its probe, its raw output and how sure it is, is
-in
+Much of what follows rests on how Claude Code was seen to behave. The
+experiments on Claude Code itself, each with its probe, its raw output and
+how sure it is, are in claude_code_runner's
+[experiments/experimental-results.md](https://github.com/enspyrco/claude_code_runner/blob/main/experiments/experimental-results.md).
+The few that test this driver are in
 [experiments/experimental-results.md](https://github.com/intersyntactic/claude_code_driver/blob/main/experiments/experimental-results.md)
-in the repository.
+here.
 
 ## No tool ever runs here
 
