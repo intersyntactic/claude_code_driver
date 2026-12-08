@@ -45,6 +45,8 @@ Future<void> main() async {
   // Watched before anything else, so a stop during start-up is caught
   // rather than killing the process before it can close.
   final stop = _stopSignal();
+  var stopRequested = false;
+  unawaited(stop.then((_) => stopRequested = true));
   final env = Platform.environment;
   final name = env['DRIVER_NAME'] ?? _fail('DRIVER_NAME is not set');
   if (DriverName.parse(name) != claudeCodeDriver.name) {
@@ -130,6 +132,12 @@ Future<void> main() async {
     'spares: $spares for ${spareLifetime.inSeconds}s, '
     'live sessions: $liveSessions for ${sessionLifetime.inSeconds}s',
   );
+  // A stop during start-up exits before the serving entry is written, so the
+  // logbook never shows a process that served and took nothing.
+  if (stopRequested) {
+    await driver.close();
+    exit(0);
+  }
   // close() waits for the calls already being made and their outcomes, so a
   // stop during a call lets it finish rather than spending it twice. run()
   // can return before that, so the exit waits on close(), not on run().
@@ -140,12 +148,28 @@ Future<void> main() async {
   try {
     await takeLoop.run();
   } on ServingRefused catch (e) {
-    _fail('$e');
+    await _closeAndFail(takeLoop.close, driver, '$e');
   } on ReadRefused catch (e) {
-    _fail('the logbook refused its subscription: ${e.why}');
+    await _closeAndFail(
+      takeLoop.close,
+      driver,
+      'the logbook refused its subscription: ${e.why}',
+    );
   }
   await stopped;
   exit(0);
+}
+
+/// Ends the take loop and [driver], so no kept `claude` or working folder
+/// outlives the process, then exits 78 saying [why].
+Future<Never> _closeAndFail(
+  Future<void> Function() closeTakeLoop,
+  ClaudeCodeDriver driver,
+  String why,
+) async {
+  await closeTakeLoop();
+  await driver.close();
+  _fail(why);
 }
 
 /// Completes on the first SIGTERM or SIGINT.
