@@ -39,7 +39,7 @@ packages:
       path: "../.."
       relative: true
     source: path
-    version: "0.14.0"
+    version: "0.15.0"
   is_content_id:
     dependency: transitive
     description:
