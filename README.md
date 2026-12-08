@@ -114,10 +114,12 @@ A call is a read in the take loop's sense: a later process finishes an
 earlier one's unfinished call by asking again, at the cost of the seat's
 allowance for a second ask.
 
-**Effort is not sent.** A grant may carry an effort level, the person's
-choice. Claude Code takes none, so the model's own default applies, and the
-driver logs `<seat> <model>: effort <level> granted, not sent: claude code
-takes none` for each such call.
+**Effort is not sent yet.** A grant may carry an effort level, the
+person's choice. Claude Code takes one (`--effort`, on 2.1.112 and on
+2.1.311 and later), but claude_code_runner has no way to pass it yet, so the
+model's own default applies, and the driver logs `<seat> <model>: effort
+<level> granted, not sent: claude_code_runner cannot pass it yet` for each
+such call.
 
 ## One call
 

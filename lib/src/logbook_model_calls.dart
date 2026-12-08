@@ -171,8 +171,9 @@ final class ModelCallTakeEntries
 /// [driver] as its grant says. Pieces of the reply as it streams are
 /// dropped: the outcome carries the whole reply.
 ///
-/// Claude Code takes no effort level, so a grant's effort is not sent and
-/// the model's own default applies; [log] is told each time.
+/// claude_code_runner has no way yet to pass Claude Code's `--effort`, so a
+/// grant's effort is not sent and the model's own default applies; [log] is
+/// told each time.
 Future<Outcome<ModelReply>> askAsAllowed(
   ModelCallToTake call, {
   required GetsEntry get,
@@ -185,7 +186,7 @@ Future<Outcome<ModelReply>> askAsAllowed(
       if (call.granted.effort case final effort?) {
         log(
           '$signIn $model: effort ${effort.wire} granted, not sent: '
-          'claude code takes none',
+          'claude_code_runner cannot pass it yet',
         );
       }
       return driver.ask(signIn, model, systemPrompt, request);

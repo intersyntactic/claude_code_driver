@@ -520,7 +520,8 @@ void main() {
       expect((outcome as Ran<ModelReply>).output.text, 'Hello');
       expect(fake.noted('args'), isNot(contains('effort')));
       expect(log, [
-        '$seat $haiku: effort xhigh granted, not sent: claude code takes none',
+        '$seat $haiku: effort xhigh granted, not sent: '
+            'claude_code_runner cannot pass it yet',
       ]);
     });
 
