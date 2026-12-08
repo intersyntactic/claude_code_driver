@@ -7,7 +7,7 @@
 - A call's system prompt and request are read from its `model-request` entry and pieces, each on the call's own trajectory's chain and checked against its sha256. The request must be `{tools, turns}`: the array of `{"role","content"}` turns is no longer read.
 - A grant's effort level is not sent yet: Claude Code takes one (`--effort`), but claude_code_runner has no way to pass it. The model's own default applies and the driver logs `<seat> <model>: effort <level> granted, not sent: claude_code_runner cannot pass it yet`.
 - `ClaudeCodeDriver.start` no longer takes `caller`, `socket` or `socketUserReader`. New: `ClaudeCodeDriver.ask`, which asks one call and never throws (an error it doesn't expect is an `ALARM` and `stoppedPartway`), and `takeLoopOfAllowedModelCalls`, `ModelCallTakeEntries`, `ModelCallToTake`, `askAsAllowed`, `readModelRequestTexts`, `retryingBriefFailures`, `claudeCodeDriver` and `maxTexts`. `ClaudeCodeDriver.maxCall` is gone.
-- On infra's cutover D generation, as the committed lock holds it: is_model_vocabulary 0.6.0, is_logbook_format 0.5.0, is_airlock_api 0.34.0, is_driver_unit_take_loop 0.2.1, is_logbook_client 0.11.0, is_outcome_vocabulary 0.2.0, is_driver_version_check 0.4.0, is_shapes 0.7.1.
+- On infra's cutover D generation, as the committed lock holds it: is_model_vocabulary 0.6.0, is_logbook_format 0.5.2, is_airlock_api 0.34.0, is_driver_unit_take_loop 0.2.1, is_logbook_client 0.11.0, is_outcome_vocabulary 0.2.0, is_driver_version_check 0.4.0, is_shapes 0.7.1.
 
 ## 0.14.0
 
