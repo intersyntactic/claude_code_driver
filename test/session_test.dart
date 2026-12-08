@@ -35,7 +35,7 @@ void main() {
     String systemPrompt = 'You are Cam.',
   }) async {
     final (outcome, _) = await call(
-      fake.socket,
+      fake.driver,
       systemPrompt: systemPrompt,
       request: request(turns),
     );

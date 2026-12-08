@@ -119,22 +119,18 @@ final ack = jsonEncode({
   'modelUsage': <String, Object?>{},
 });
 
-/// A folder holding the driver's socket and a stand-in for `claude` that
-/// writes down how it was started into [notes].
+/// A folder holding a stand-in for `claude` that writes down how it was
+/// started into [notes].
 final class FakeClaude {
   FakeClaude._(this.dir, this.notes);
 
-  /// Under /tmp, not the system temp folder: a Unix socket's path is short
-  /// on macOS.
   static Future<FakeClaude> create() async {
-    final dir = await Directory('/tmp').createTemp('ccd');
+    final dir = await Directory.systemTemp.createTemp('ccd');
     return FakeClaude._(dir, await Directory('${dir.path}/notes').create());
   }
 
   final Directory dir;
   final Directory notes;
-
-  File get socket => File('${dir.path}/s');
 
   Future<void> delete() => dir.delete(recursive: true);
 
@@ -370,11 +366,12 @@ done
     }
   }
 
-  /// Starts the driver on [socket] with [claude] for [caller], the test's
-  /// own user by default.
+  /// The driver [start] started last.
+  late ClaudeCodeDriver driver;
+
+  /// Starts the driver with [claude], as [driver].
   Future<ClaudeCodeDriver> start(
     String claude, {
-    UserId? caller,
     ClaudeCodeFlags flags = ClaudeCodeFlags.everyFlag,
     Duration limit = const Duration(seconds: 10),
     int spares = 0,
@@ -385,11 +382,8 @@ done
     Future<Directory> Function() createCallFolder =
         ClaudeCodeDriver.newFolderInSystemTemp,
     List<String>? log,
-    SocketUserReader? socketUserReader,
-  }) => ClaudeCodeDriver.start(
+  }) async => driver = await ClaudeCodeDriver.start(
     {seat: token},
-    caller: caller ?? me,
-    socket: socket,
     flags: flags,
     claude: claude,
     path: '/usr/bin:/bin',
@@ -401,7 +395,6 @@ done
     clock: clock,
     createCallFolder: createCallFolder,
     log: log?.add,
-    socketUserReader: socketUserReader,
   );
 }
 
@@ -420,53 +413,43 @@ Matcher loggedEndedKept(String keptAs, String reason) => anyElement(
   ),
 );
 
-/// One call to the driver at [socket] as the wire carries it: the outcome,
-/// and what was reported on the way.
+/// One call to [driver]: the outcome, and what was reported on the way.
+/// [request] is a [requestFrom] shorthand.
 Future<(Outcome<ModelReply>, List<ReplyArriving>)> call(
-  File socket, {
+  ClaudeCodeDriver driver, {
   ModelSignInName? signIn,
   ModelName? model,
   String systemPrompt = 'You are Cam.',
   String request = '[{"role":"user","content":"hello"}]',
 }) async {
   final reported = <ReplyArriving>[];
-  final lines = await rawCall(
-    socket,
-    jsonEncode(
-      ModelCall(
-        signIn: signIn ?? seat,
-        model: model ?? haiku,
-        systemPrompt: systemPrompt,
-        request: request,
-      ).toJson(),
-    ),
+  final outcome = await driver.ask(
+    signIn ?? seat,
+    model ?? haiku,
+    systemPrompt,
+    requestFrom(request),
+    report: reported.add,
   );
-  for (final line in const LineSplitter().convert(lines)) {
-    switch (decodeProgramMessage(
-      jsonDecode(line),
-      (json, _) => ReplyArriving.fromJson(json),
-      (json, _) => ModelReply.fromJson(json),
-    )) {
-      case Reported(:final progress):
-        reported.add(progress);
-      case Finished(:final outcome):
-        return (outcome, reported);
-    }
-  }
-  return (const NothingRan('no answer'), reported);
+  return (outcome, reported);
 }
 
-/// What the driver at [socket] answers [call] with, or '' when it hangs up.
-Future<String> rawCall(File socket, String call) async {
-  try {
-    final s = await Socket.connect(
-      InternetAddress(socket.path, type: InternetAddressType.unix),
-      0,
-    );
-    s.add(utf8.encode(call));
-    await s.close();
-    return await utf8.decoder.bind(s).join();
-  } on SocketException {
-    return '';
-  }
-}
+/// A test's shorthand for a request: `{tools, turns}` as
+/// is_model_vocabulary encodes it, or, for the plain conversations most
+/// tests need, an array of `{"role":"user"|"assistant","content":"…"}`
+/// read as [UserSaid] and [AgentSaid] turns with no tools.
+ModelRequest requestFrom(String request) => switch (jsonDecode(request)) {
+  final List<Object?> turns => ModelRequest(
+    tools: const [],
+    turns: [
+      for (final turn in turns)
+        switch (turn) {
+          {'role': 'user', 'content': final String text} => UserSaid(text),
+          {'role': 'assistant', 'content': final String text} => AgentSaid(
+            text,
+          ),
+          _ => throw ArgumentError.value(turn, 'turn'),
+        },
+    ],
+  ),
+  _ => ModelRequest.decode(request),
+};
