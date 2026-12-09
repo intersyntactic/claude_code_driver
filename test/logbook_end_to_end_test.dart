@@ -148,7 +148,6 @@ void main() {
       write: writer.write,
       get: reader.get,
       driver: driver,
-      log: logged.add,
       onProblem: (p) => fail('$p'),
     );
     final running = takeLoop.run();

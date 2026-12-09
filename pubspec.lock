@@ -53,10 +53,10 @@ packages:
     dependency: "direct main"
     description:
       name: claude_code_runner
-      sha256: "572ac158bd29cb9d39fb35a763a134de5501f5bd0e6813efaa434a6005268795"
+      sha256: "23e78f2dec6cd96438efe475e9f4354a26507eef7a48fd47a1cb0515cfdab935"
       url: "https://pub.dev"
     source: hosted
-    version: "0.2.1"
+    version: "0.2.3"
   cli_config:
     dependency: transitive
     description:

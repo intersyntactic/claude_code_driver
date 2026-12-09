@@ -172,27 +172,24 @@ final class ModelCallTakeEntries
 /// Carries out [call]: reads its system prompt and request from the
 /// logbook through [get] ([readModelRequestTexts]), then asks through
 /// [driver] as its grant says. Pieces of the reply as it streams are
-/// dropped: the outcome carries the whole reply.
-///
-/// claude_code_runner has no way yet to pass Claude Code's `--effort`, so a
-/// grant's effort is not sent and the model's own default applies; [log] is
-/// told each time.
+/// dropped: the outcome carries the whole reply. The grant's effort is
+/// sent as Claude Code's `--effort`; with none, the model's own default
+/// applies.
 Future<Outcome<ModelReply>> askAsAllowed(
   ModelCallToTake call, {
   required GetsEntry get,
   required ClaudeCodeDriver driver,
-  required void Function(String line) log,
 }) async {
   switch (await readModelRequestTexts(call, get)) {
     case Ran(output: (:final systemPrompt, :final request)):
       final ModelAndSignIn(:signIn, :model) = call.granted.settings;
-      if (call.granted.effort case final effort?) {
-        log(
-          '$signIn $model: effort ${effort.wire} granted, not sent: '
-          'claude_code_runner cannot pass it yet',
-        );
-      }
-      return driver.ask(signIn, model, systemPrompt, request);
+      return driver.ask(
+        signIn,
+        model,
+        systemPrompt,
+        request,
+        effort: call.granted.effort,
+      );
     case NothingRan(:final why) || StoppedPartway(:final why):
       return NothingRan(why);
   }
@@ -346,17 +343,12 @@ DriverUnitTakeLoop<ModelCallToTake, ModelReply> takeLoopOfAllowedModelCalls({
   required WritesEntry write,
   required GetsEntry get,
   required ClaudeCodeDriver driver,
-  required void Function(String line) log,
   void Function(TakeLoopProblem problem) onProblem = writeProblemToStderr,
 }) => DriverUnitTakeLoop(
   entries: entries,
   subscribe: subscribe,
   write: write,
-  perform: (call) => askAsAllowed(
-    call,
-    get: retryingBriefFailures(get),
-    driver: driver,
-    log: log,
-  ),
+  perform: (call) =>
+      askAsAllowed(call, get: retryingBriefFailures(get), driver: driver),
   onProblem: onProblem,
 );

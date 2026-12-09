@@ -178,8 +178,9 @@ final class ClaudeCodeDriver {
     await _work.delete(recursive: true);
   }
 
-  /// Asks [model] as the seat [signIn], given [systemPrompt] and [request],
-  /// handing each piece of the reply to [report] as it streams.
+  /// Asks [model] as the seat [signIn] at [effort], given [systemPrompt] and
+  /// [request], handing each piece of the reply to [report] as it streams.
+  /// No [effort] is the model's own default.
   ///
   /// Nothing that goes wrong in it escapes: an error it doesn't expect is
   /// logged as an alarm and answered [StoppedPartway], since the model may
@@ -190,6 +191,7 @@ final class ClaudeCodeDriver {
     ModelName model,
     String systemPrompt,
     ModelRequest request, {
+    Effort? effort,
     void Function(ReplyArriving piece)? report,
   }) async {
     try {
@@ -198,6 +200,7 @@ final class ClaudeCodeDriver {
         model,
         systemPrompt,
         request,
+        effort: effort,
         report: report ?? (_) {},
       );
     } on Object catch (e) {
@@ -212,6 +215,7 @@ final class ClaudeCodeDriver {
     ModelName model,
     String systemPrompt,
     ModelRequest request, {
+    required Effort? effort,
     required void Function(ReplyArriving piece) report,
   }) async {
     final secret = _signIns[signIn];
@@ -235,9 +239,19 @@ final class ClaudeCodeDriver {
     if (claudeModel == null) {
       return NothingRan('model $model cannot be passed to claude code');
     }
+    final runner.ClaudeCodeEffort? claudeEffort;
+    if (effort == null) {
+      claudeEffort = null;
+    } else {
+      claudeEffort = claudeCodeEffortOf(effort);
+      if (claudeEffort == null) {
+        return NothingRan('effort $effort cannot be passed to claude code');
+      }
+    }
     final setup = runner.ClaudeCodeSetup(
       signIn: secret,
       model: claudeModel,
+      effort: claudeEffort,
       systemPrompt: '$systemPrompt\n\n$aboutClaudeCode',
       tools: tools,
     );
@@ -616,3 +630,18 @@ enum _KeptEnded {
 
   final String reason;
 }
+
+/// [effort] as Claude Code's `--effort`, or null for a level it doesn't
+/// take. `ultra` is sent as `max`, the most Claude Code takes; a level this
+/// code doesn't know is null.
+runner.ClaudeCodeEffort? claudeCodeEffortOf(Effort effort) =>
+    _claudeCodeEfforts[effort];
+
+final _claudeCodeEfforts = {
+  Effort.low: runner.ClaudeCodeEffort.low,
+  Effort.medium: runner.ClaudeCodeEffort.medium,
+  Effort.high: runner.ClaudeCodeEffort.high,
+  Effort.xhigh: runner.ClaudeCodeEffort.xhigh,
+  Effort.max: runner.ClaudeCodeEffort.max,
+  Effort.ultra: runner.ClaudeCodeEffort.max,
+};

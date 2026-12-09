@@ -114,12 +114,17 @@ A call is a read in the take loop's sense: a later process finishes an
 earlier one's unfinished call by asking again, at the cost of the seat's
 allowance for a second ask.
 
-**Effort is not sent yet.** A grant may carry an effort level, the
-person's choice. Claude Code takes one (`--effort`, on 2.1.112 and on
-2.1.311 and later), but claude_code_runner has no way to pass it yet, so the
-model's own default applies, and the driver logs `<seat> <model>: effort
-<level> granted, not sent: claude_code_runner cannot pass it yet` for each
-such call.
+**Effort.** A grant may carry an effort level, the person's choice. The
+driver starts `claude` with it as `--effort`, which Claude Code sends to the
+API as `output_config.effort`. `ultra` is sent as `max`, the most Claude
+Code takes (2.1.112 exits before asking if handed `ultra`). A level this
+driver doesn't know is answered `NothingRan`, and a grant with none leaves
+the model's own default, which differs by model. Effort is fixed when a
+`claude` starts, so a spare or live session is used only for a call at the
+same effort. Claude Code sends effort only to models it knows take it:
+2.1.112, the version on the VisionFive 2, doesn't know the 5.5 models and
+gives them a fixed thinking budget whatever the flag says, while later
+versions pass every level through.
 
 ## One call
 

@@ -475,56 +475,61 @@ void main() {
       );
       addTearDown(driver.close);
       final (call, get) = allowedRequest(hi, startingModel);
-      final log = <String>[];
-      final outcome = await askAsAllowed(
-        call,
-        get: get,
-        driver: driver,
-        log: log.add,
-      );
+      final outcome = await askAsAllowed(call, get: get, driver: driver);
       expect((outcome as Ran<ModelReply>).output.text, 'Hello');
       expect(fake.sentTurns, ['Hi']);
       expect(
         fake.noted('system-prompt'),
         'You are Cam.\n\n${ClaudeCodeDriver.aboutClaudeCode}',
       );
-      expect(log, isEmpty);
+      expect(fake.noted('args'), isNot(contains('--effort')));
     });
 
-    test('asks a chosen effort at the model\'s own default, and logs that '
-        'it was not sent', () async {
-      final driver = await fake.start(
-        fake.script([init([]), delta('Hello'), result('Hello')]),
-      );
-      addTearDown(driver.close);
-      final chosen = CallGoesAsChoice.of(
-        AirlockAllowedCallSettingsChoice(
-          trajectoryId: trajectory,
-          choice: entryIdOf('choice'),
-          chooser: ActorId.parse('slack:U1')!,
-          person: PersonName.parse('nick')!,
-          row: RuleName.parse('models')!,
-          rules: rules,
-          settings: ModelAndSignIn(signIn: seat, model: haiku),
-          effortChosen: Effort.xhigh,
-        ),
-        decision: entryIdOf('allowed choice'),
+    CallGoesAsChoice chosenAt(Effort effort) => CallGoesAsChoice.of(
+      AirlockAllowedCallSettingsChoice(
+        trajectoryId: trajectory,
+        choice: entryIdOf('choice'),
+        chooser: ActorId.parse('slack:U1')!,
+        person: PersonName.parse('nick')!,
+        row: RuleName.parse('models')!,
         rules: rules,
+        settings: ModelAndSignIn(signIn: seat, model: haiku),
+        effortChosen: effort,
+      ),
+      decision: entryIdOf('allowed choice'),
+      rules: rules,
+    );
+
+    for (final (granted, sent) in [
+      (Effort.xhigh, 'xhigh'),
+      (Effort.ultra, 'max'),
+    ]) {
+      test('asks a granted $granted effort as --effort $sent', () async {
+        final driver = await fake.start(
+          fake.script([init([]), delta('Hello'), result('Hello')]),
+        );
+        addTearDown(driver.close);
+        final (call, get) = allowedRequest(hi, chosenAt(granted));
+        final outcome = await askAsAllowed(call, get: get, driver: driver);
+        expect((outcome as Ran<ModelReply>).output.text, 'Hello');
+        final args = fake.noted('args').split('\x00');
+        expect(args[args.indexOf('--effort') + 1], sent);
+      });
+    }
+
+    test('asks nothing at an effort Claude Code does not take', () async {
+      final driver = await fake.start(fake.script([init([]), result('never')]));
+      addTearDown(driver.close);
+      final (call, get) = allowedRequest(
+        hi,
+        chosenAt(Effort.parse('extreme')!),
       );
-      final (call, get) = allowedRequest(hi, chosen);
-      final log = <String>[];
-      final outcome = await askAsAllowed(
-        call,
-        get: get,
-        driver: driver,
-        log: log.add,
+      final outcome = await askAsAllowed(call, get: get, driver: driver);
+      expect(
+        (outcome as NothingRan).why,
+        'effort extreme cannot be passed to claude code',
       );
-      expect((outcome as Ran<ModelReply>).output.text, 'Hello');
-      expect(fake.noted('args'), isNot(contains('effort')));
-      expect(log, [
-        '$seat $haiku: effort xhigh granted, not sent: '
-            'claude_code_runner cannot pass it yet',
-      ]);
+      expect(fake.ran, isFalse);
     });
 
     test('asks nothing when the texts can\'t be read', () async {
@@ -535,7 +540,6 @@ void main() {
         call,
         get: (_) async => const GotNone(),
         driver: driver,
-        log: (_) {},
       );
       expect(outcome, isA<NothingRan>());
       expect(fake.ran, isFalse);
