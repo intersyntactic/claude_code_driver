@@ -4,7 +4,7 @@ description: >-
   allows it from the logbook and asks them through claude_code_runner under
   a Claude Code seat, with every built-in tool switched off, holding the
   seat's token so no loop or logbook ever sees it.
-version: 0.15.0
+version: 0.16.0
 repository: https://github.com/intersyntactic/claude_code_driver
 
 executables:
@@ -14,20 +14,21 @@ environment:
   sdk: ^3.13.0
 
 dependencies:
-  checked_json: ^0.5.0
-  claude_code_runner: ^0.1.0
-  is_airlock_api: ^0.34.0
-  is_driver_unit_take_loop: ^0.2.3
+  checked_json: ^0.6.0
+  claude_code_runner: ^0.2.1
+  is_airlock_api: ^0.38.0
+  is_content_id: ^0.2.1
+  is_driver_unit_take_loop: ^0.3.1
   is_driver_version_check: ^0.5.0
-  is_logbook_client: ^0.11.0
+  is_logbook_client: ^0.12.0
   is_logbook_format: ^0.5.2
-  is_model_vocabulary: ^0.6.0
-  is_outcome_vocabulary: ^0.2.0
-  is_shapes: ^0.7.1
+  is_model_vocabulary: ^0.7.0
+  is_outcome_vocabulary: ^0.3.0
+  is_shapes: ^0.8.0
   is_unix_socket_user_check: ^0.2.1
 
 dev_dependencies:
-  is_logbook: ^0.10.0
+  is_logbook: ^0.11.0
   is_pool_user_vocabulary: ^0.2.0
   is_relative_path_vocabulary: ^0.2.1
   lints: ^6.1.0

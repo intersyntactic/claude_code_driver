@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:is_airlock_api/is_airlock_api.dart';
 import 'package:is_claude_code_driver/is_claude_code_driver.dart';
+import 'package:is_content_id/is_content_id.dart';
 import 'package:is_driver_version_check/is_driver_version_check.dart'
     show TakeBody, TakeNonce;
 import 'package:is_logbook_client/is_logbook_client.dart';
@@ -10,6 +11,7 @@ import 'package:is_logbook_format/is_logbook_format.dart' show Kind;
 import 'package:is_model_vocabulary/is_model_vocabulary.dart';
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
 import 'package:is_relative_path_vocabulary/is_relative_path_vocabulary.dart';
+import 'package:is_shapes/is_shapes.dart';
 import 'package:is_unix_socket_user_check/is_unix_socket_user_check.dart'
     show UserId;
 import 'package:test/test.dart';

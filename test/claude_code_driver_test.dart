@@ -557,7 +557,7 @@ void main() {
       expect(
         stopped(outcome),
         'the model called mcp__tools__fetch_page with unreadable input: '
-        'duplicate key "url"',
+        'a key named twice in one object',
       );
     },
   );

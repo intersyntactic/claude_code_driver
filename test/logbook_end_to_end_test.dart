@@ -4,11 +4,13 @@ import 'dart:io';
 
 import 'package:is_airlock_api/is_airlock_api.dart';
 import 'package:is_claude_code_driver/is_claude_code_driver.dart';
+import 'package:is_content_id/is_content_id.dart';
 import 'package:is_logbook/is_logbook.dart';
 import 'package:is_logbook/service.dart';
 import 'package:is_logbook_client/is_logbook_client.dart';
 import 'package:is_logbook_format/is_logbook_format.dart' show Kind;
 import 'package:is_model_vocabulary/is_model_vocabulary.dart';
+import 'package:is_shapes/is_shapes.dart';
 import 'package:test/test.dart';
 
 import 'decisions_for_tests.dart';
@@ -40,7 +42,9 @@ void main() {
           'model-request-piece action-proposed-by-agent-loop '
           'airlock-decision-on-action take outcome-of-proposed-action '
           'driver-process-serving\n'
-          'reads: $userName *\n',
+          'reads: $userName *\n'
+          'driver: claude-code-driver '
+          '$userName=intersyntactic-claude-code-driver.service\n',
         ),
       ),
       File('${dir.path}/w.sock'),

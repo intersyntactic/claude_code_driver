@@ -33,11 +33,12 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:claude_code_runner/claude_code_runner.dart';
-import 'package:is_airlock_api/is_airlock_api.dart' show DriverName, UnitRun;
+import 'package:is_airlock_api/is_airlock_api.dart' show UnitRun;
 import 'package:is_claude_code_driver/is_claude_code_driver.dart';
 import 'package:is_driver_unit_take_loop/is_driver_unit_take_loop.dart'
     show ServingRefused;
 import 'package:is_logbook_client/is_logbook_client.dart';
+import 'package:is_logbook_format/is_logbook_format.dart' show DriverName;
 import 'package:is_model_vocabulary/is_model_vocabulary.dart';
 import 'package:is_unix_socket_user_check/is_unix_socket_user_check.dart';
 

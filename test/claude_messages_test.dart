@@ -69,4 +69,27 @@ void main() {
       ),
     );
   });
+
+  test('refuses a tool result with images, which it does not send', () {
+    final png = ToolImage.fromBytes(const [
+      0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, //
+    ])!;
+    expect(
+      () => messagesOf([
+        const UserSaid('look'),
+        AgentCalledTools(text: '', calls: [called('toolu_a')]),
+        ToolAnswered(
+          callId: ToolCallId.parse('toolu_a')!,
+          result: ToolRan.withImages('the screen', [png]),
+        ),
+      ]),
+      throwsA(
+        isA<FormatException>().having(
+          (e) => e.message,
+          'message',
+          contains('images'),
+        ),
+      ),
+    );
+  });
 }
