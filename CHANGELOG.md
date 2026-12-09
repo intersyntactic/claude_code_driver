@@ -2,7 +2,7 @@
 
 ## 0.16.0
 
-- **Breaking:** on infra's checked_json 0.6 window list: `checked_json` ^0.6.0, `is_airlock_api` ^0.38.0, `is_model_vocabulary` ^0.7.0, `is_outcome_vocabulary` ^0.3.0, `is_driver_unit_take_loop` ^0.3.1, `is_driver_version_check` ^0.5.0, `is_logbook_client` ^0.12.0, `is_shapes` ^0.8.0, and `is_content_id` ^0.2.1 directly, since `is_airlock_api` no longer re-exports the ids. `claude_code_runner` ^0.2.3.
+- **Breaking:** on infra's checked_json 0.6 window list: `checked_json` ^0.6.0, `is_airlock_api` ^0.38.0, `is_model_vocabulary` ^0.7.0, `is_outcome_vocabulary` ^0.3.0, `is_driver_unit_take_loop` ^0.3.2 (which carries 0.15.0's `bin/stopped.dart` stop hook), `is_driver_version_check` ^0.5.0, `is_logbook_client` ^0.12.0, `is_shapes` ^0.8.0, and `is_content_id` ^0.2.1 directly, since `is_airlock_api` no longer re-exports the ids. `claude_code_runner` ^0.2.3.
 - A grant's effort is sent as Claude Code's `--effort`, through claude_code_runner ^0.2.3's `ClaudeCodeSetup.effort`; `ultra` goes as `max`, and a level the driver doesn't know is `NothingRan`. The `granted, not sent` log line is gone, and with it the `log` parameter of `askAsAllowed` and `takeLoopOfAllowedModelCalls`. `ClaudeCodeDriver.ask` takes an `effort`.
 - A request with a tool result carrying images is refused as `NothingRan` before Claude Code is started. `is_model_vocabulary` 0.7.0 added images to `ToolRan`; this driver doesn't send them yet, and sending the text alone would let the model answer as if it had seen them.
 - A tool input the model wrote with a key named twice is reported without the key: checked_json 0.6's refusals don't repeat what the sender wrote.
