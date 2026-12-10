@@ -1045,6 +1045,54 @@ void main() {
     expect(stopped(outcome), 'claude: Not logged in · Please run /login');
   });
 
+  /// Claude Code's own message for an API failure its retries did not fix.
+  final overloaded = jsonEncode({
+    'type': 'assistant',
+    'is_api_error_message': true,
+    'error': 'server_error',
+    'api_error_status': 529,
+    'message': {
+      'role': 'assistant',
+      'model': '<synthetic>',
+      'content': [
+        {'type': 'text', 'text': 'API Error: 529 Overloaded'},
+      ],
+    },
+  });
+
+  test('stops partway, saying why, when the model call fails', () async {
+    final (outcome, _) = await ask(
+      fake.script([
+        init([]),
+        overloaded,
+        result('API Error: 529 Overloaded', error: true),
+      ], exit: 1),
+    );
+    expect(stopped(outcome), 'claude: API Error: 529 Overloaded');
+  });
+
+  test('nothing runs, and no alarm is logged, when a call fails while '
+      'messages are appended', () async {
+    final log = <String>[];
+    final (outcome, _) = await ask(
+      fake.script(
+        [init([]), result('ok')],
+        onAppend: [
+          overloaded,
+          result('API Error: 529 Overloaded', error: true),
+        ],
+      ),
+      request: jsonEncode([
+        {'role': 'user', 'content': 'a'},
+        {'role': 'assistant', 'content': 'b'},
+        {'role': 'user', 'content': 'c'},
+      ]),
+      log: log,
+    );
+    expect(nothingRan(outcome), 'claude: API Error: 529 Overloaded');
+    expect(log.where((line) => line.contains('ALARM')), isEmpty);
+  });
+
   test('stops partway, with an alarm, when claude asks the model about a '
       'message that was only appended', () async {
     final history = jsonEncode([

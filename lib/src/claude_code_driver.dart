@@ -373,6 +373,11 @@ final class ClaudeCodeDriver {
           done: null,
         ),
         runner.Failed(:final why, asked: false) => NothingRan(why),
+        runner.ApiFailed(:final why, asked: true) => StoppedPartway(
+          why: why,
+          done: null,
+        ),
+        runner.ApiFailed(:final why, asked: false) => NothingRan(why),
         runner.DeadlineHit(:final deadline, :final asked) =>
           asked
               ? StoppedPartway(
