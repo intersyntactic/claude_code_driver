@@ -1,59 +1,5 @@
-import 'package:checked_json/checked_json.dart';
 import 'package:claude_code_runner/claude_code_runner.dart' as runner;
 import 'package:is_model_vocabulary/is_model_vocabulary.dart';
-
-/// The [ModelRequest] in [request], which takes one of two shapes:
-/// - `{tools, turns}`, is_model_vocabulary's request;
-/// - an array of `{"role":"user"|"assistant","content":"…"}`, as every
-///   request was before tools, read as [UserSaid] and [AgentSaid] turns
-///   with no tools.
-///
-/// A [FormatException] says what is wrong.
-ModelRequest requestOf(String request) {
-  final Object? json;
-  try {
-    json = decodeJsonRefusingDuplicateKeysAndUnsafeIntegers(request);
-  } on FormatException catch (e) {
-    throw FormatException('unreadable JSON: ${e.message}');
-  }
-  if (JsonObject.parse(json) != null) return _decoded(request);
-  return switch (json) {
-    final List<Object?> turns => ModelRequest(
-      tools: const [],
-      turns: [
-        for (final (i, turn) in turns.indexed)
-          switch (turn) {
-            {'role': 'user', 'content': final String text}
-                when turn.length == 2 =>
-              UserSaid(text),
-            {'role': 'assistant', 'content': final String text}
-                when turn.length == 2 =>
-              AgentSaid(text),
-            _ => throw FormatException(
-              'turn $i is not exactly a role of user or assistant and a '
-              'string content',
-            ),
-          },
-      ],
-    ),
-    _ => throw const FormatException(
-      'neither {tools, turns} nor an array of turns',
-    ),
-  };
-}
-
-ModelRequest _decoded(String request) {
-  final ModelRequest decoded;
-  try {
-    decoded = ModelRequest.decode(request);
-  } on JsonFieldException catch (e) {
-    throw FormatException('$e');
-  }
-  if (decoded.namedTools.isNotEmpty) {
-    throw const FormatException(namedToolsRefused);
-  }
-  return decoded;
-}
 
 /// Why a request offering tools by name alone is refused: this driver
 /// offers every tool in full, so it has no way to hold one back.

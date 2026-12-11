@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.15.0
+
+- The driver takes model calls from the logbook only, as a unit of the `claude-code-driver` driver, through is_driver_unit_take_loop: a serving entry naming its run, a take of each allow addressed to it, and the outcome after the take. The Unix socket is gone, and with it `CLAUDE_CODE_DRIVER_SOCKET`, `CLAUDE_CODE_DRIVER_CALLER`, the probe `{}` and the check of the caller's user.
+- The service needs `DRIVER_NAME=claude-code-driver`, systemd's `INVOCATION_ID`, `LOGBOOK_READ_SOCKET` and `LOGBOOK_WRITE_SOCKET`, beside `CREDENTIALS_DIRECTORY`. Any other `DRIVER_NAME`, or either of the socket's old variables, exits 78. So does a logbook that refuses its serving entry or its subscription. On SIGTERM it lets the calls in flight write their outcomes before it exits.
+- A call's system prompt and request are read from its `model-request` entry and pieces, each on the call's own trajectory's chain and checked against its sha256. The request must be `{tools, turns}`: the array of `{"role","content"}` turns is no longer read.
+- A grant's effort level is not sent yet: Claude Code takes one (`--effort`), but claude_code_runner has no way to pass it. The model's own default applies and the driver logs `<seat> <model>: effort <level> granted, not sent: claude_code_runner cannot pass it yet`.
+- `ClaudeCodeDriver.start` no longer takes `caller`, `socket` or `socketUserReader`. New: `ClaudeCodeDriver.ask`, which asks one call and never throws (an error it doesn't expect is an `ALARM` and `stoppedPartway`), and `takeLoopOfAllowedModelCalls`, `ModelCallTakeEntries`, `ModelCallToTake`, `askAsAllowed`, `readModelRequestTexts`, `retryingBriefFailures`, `claudeCodeDriver` and `maxTexts`. `ClaudeCodeDriver.maxCall` is gone.
+- On infra's cutover D generation, as the committed lock holds it: is_model_vocabulary 0.6.0, is_logbook_format 0.5.2, is_airlock_api 0.34.0, is_driver_unit_take_loop 0.2.3, is_logbook_client 0.11.0, is_outcome_vocabulary 0.2.0, is_driver_version_check 0.5.0, is_shapes 0.7.1.
+- New program `bin/stopped.dart`, is_driver_unit_take_loop's `driver_process_stopped`: run by systemd's `ExecStopPost`, it writes `driver-process-stopped` (the driver, the run from `INVOCATION_ID`, the result from `SERVICE_RESULT`) to `LOGBOOK_WRITE_SOCKET` as the driver's own user. It exits 0 when the entry is recorded, 1 when it is not after retries, and 78 when misconfigured.
+
 ## 0.14.0
 
 - Claude Code is now run by [claude_code_runner](https://github.com/enspyrco/claude_code_runner) 0.1.0, a package that depends on nothing of intersyntactic's: the command line, the environment, the stream-json protocol, the lockstep writing of turns, the checks that what ran is what was asked, and starting a `claude` now to run a conversation later. The driver keeps the socket and its caller, the airlock's call and turns, the paragraph after the system prompt, the outcome, and the kept claudes: which spares and live sessions to keep, how many, for how long. The socket's wire is unchanged.

@@ -17,8 +17,7 @@ void main() {
   setUp(() async => fake = await FakeClaude.create());
   tearDown(() => fake.delete());
 
-  /// Starts the driver with [claude], makes one call through its socket,
-  /// and closes it.
+  /// Starts the driver with [claude], makes one call, and closes it.
   Future<(Outcome<ModelReply>, List<ReplyArriving>)> ask(
     String claude, {
     Duration limit = const Duration(seconds: 10),
@@ -30,7 +29,7 @@ void main() {
     final driver = await fake.start(claude, limit: limit, log: log);
     try {
       return await call(
-        fake.socket,
+        fake.driver,
         signIn: signIn,
         systemPrompt: systemPrompt,
         request: request,
@@ -759,49 +758,6 @@ void main() {
     expect(fake.ran, isFalse);
   });
 
-  test('nothing runs for a request that is not one', () async {
-    final claude = fake.script([init([]), result('ok')]);
-    for (final (request, why) in [
-      ('User: hi', 'unreadable JSON: Unexpected character'),
-      ('', 'unreadable JSON: Unexpected end of input'),
-      (
-        '[{"role":"user","content":"hi","content":"bye"}]',
-        'unreadable JSON: duplicate key "content"',
-      ),
-      (
-        '{"tools":[],"turns":[],"n":9007199254740993}',
-        'unreadable JSON: integer past 2^53 - 1 in size, which a web build '
-            'reads inexactly',
-      ),
-      ('[]', 'no turns'),
-      ('"hi"', 'neither {tools, turns} nor an array of turns'),
-      (
-        '[{"role":"system","content":"be Cam"}]',
-        'turn 0 is not exactly a role of user or assistant and a string '
-            'content',
-      ),
-      (
-        '[{"role":"user","content":"hi"},{"role":"user"}]',
-        'turn 1 is not exactly a role of user or assistant and a string '
-            'content',
-      ),
-      (
-        '[{"role":"user","content":"hi","model":"gpt-6"}]',
-        'turn 0 is not exactly a role of user or assistant and a string '
-            'content',
-      ),
-    ]) {
-      final (outcome, _) = await ask(claude, request: request);
-      expect(nothingRan(outcome), 'not a request: $why', reason: request);
-    }
-    final (outcome, _) = await ask(
-      claude,
-      request: '{"role":"user","content":"hi"}',
-    );
-    expect(nothingRan(outcome), startsWith('not a request: '));
-    expect(fake.ran, isFalse);
-  });
-
   test('nothing runs for a request offering a tool by name alone', () async {
     final claude = fake.script([init([]), result('ok')]);
     final request = ModelRequest(
@@ -910,7 +866,7 @@ void main() {
       final cwds = <String>[];
       try {
         for (var i = 0; i < 2; i++) {
-          await call(fake.socket);
+          await call(fake.driver);
           cwds.add(fake.noted('cwd').trim());
         }
       } finally {
@@ -992,7 +948,7 @@ void main() {
     );
     Future<int?> window({ModelName? model}) async {
       final (outcome, _) = await call(
-        fake.socket,
+        fake.driver,
         model: model,
         request: withTools(const [UserSaid('fetch it')]),
       );
@@ -1165,7 +1121,7 @@ void main() {
       flags: ClaudeCodeFlags.withoutSafeModeOrRestricted,
     );
     try {
-      final (outcome, _) = await call(fake.socket);
+      final (outcome, _) = await call(fake.driver);
       expect((outcome as Ran<ModelReply>).output.text, 'ok');
     } finally {
       await driver.close();
@@ -1183,5 +1139,71 @@ void main() {
         ..remove('--restricted')
         ..remove('--safe-mode'),
     );
+  });
+
+  test('nothing runs when the folder for a call cannot be made, and the '
+      'next call is asked', () async {
+    var failNext = true;
+    final driver = await fake.start(
+      fake.script([init([]), delta('hello'), result('hello')]),
+      createCallFolder: () {
+        if (!failNext) return ClaudeCodeDriver.newFolderInSystemTemp();
+        failNext = false;
+        throw const FileSystemException('No space left on device');
+      },
+    );
+    addTearDown(driver.close);
+    final (refused, _) = await call(driver);
+    expect(
+      nothingRan(refused),
+      'claude code could not be set up: No space left on device',
+    );
+    final (outcome, _) = await call(driver);
+    expect((outcome as Ran<ModelReply>).output.text, 'hello');
+  });
+
+  test('stops partway when claude does not start and its folder cannot be '
+      'deleted', () async {
+    final parent = await Directory('${fake.dir.path}/locked').create();
+    addTearDown(() => Process.runSync('chmod', ['755', parent.path]));
+    final driver = await fake.start(
+      '${fake.dir.path}/no-such-claude',
+      createCallFolder: () async {
+        final folder = await parent.createTemp('call');
+        // The folder can no longer be removed from its parent.
+        Process.runSync('chmod', ['555', parent.path]);
+        return folder;
+      },
+    );
+    addTearDown(driver.close);
+    final (outcome, _) = await call(driver);
+    expect(
+      stopped(outcome),
+      allOf(
+        startsWith('claude code did not start'),
+        contains('could not be deleted'),
+      ),
+    );
+  });
+
+  test('stops partway, and logs an alarm, for an error it does not expect, '
+      'and the next call is asked', () async {
+    final log = <String>[];
+    var failNext = true;
+    final driver = await fake.start(
+      fake.script([init([]), delta('hello'), result('hello')]),
+      log: log,
+      createCallFolder: () {
+        if (!failNext) return ClaudeCodeDriver.newFolderInSystemTemp();
+        failNext = false;
+        throw StateError('unexpected');
+      },
+    );
+    addTearDown(driver.close);
+    final (failed, _) = await call(driver);
+    expect(stopped(failed), 'the driver failed: Bad state: unexpected');
+    expect(log, [startsWith('ALARM: the driver failed')]);
+    final (outcome, _) = await call(driver);
+    expect((outcome as Ran<ModelReply>).output.text, 'hello');
   });
 }

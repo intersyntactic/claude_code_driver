@@ -1,34 +1,23 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
-import 'package:checked_json/checked_json.dart';
 import 'package:claude_code_runner/claude_code_runner.dart' as runner;
 import 'package:is_model_vocabulary/is_model_vocabulary.dart';
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
-import 'package:is_unix_socket_user_check/is_unix_socket_user_check.dart';
 
 import 'claude_messages.dart';
 
-/// The Claude Code driver: a service on a Unix socket that asks the model
-/// through claude_code_runner, signed in as the seat the call names, with
-/// every built-in tool switched off, for the airlock's user alone.
+/// The Claude Code driver's asking: each call goes to the model through
+/// claude_code_runner, signed in as the seat the call names, with every
+/// built-in tool switched off. The calls come from the logbook, as the
+/// airlock allows them (see `takeLoopOfAllowedModelCalls`). It runs as its
+/// own user, so a seat's token is readable by this process and no other.
 ///
-/// A caller connects, writes one call as JSON and closes its side:
-///
-///     {"signIn":"…","model":"…","systemPrompt":"…","request":"…"}
-///
-/// The driver answers one JSON line per message and closes: any number of
-/// `{"kind":"reported","progress":…}` while the reply streams, then one
-/// `{"kind":"finished","outcome":…}`, the `Outcome<ModelReply>`. Who is
-/// calling is read from the socket as the kernel reports it, never from the
-/// call. It runs as its own user, so a seat's token is readable by this
-/// process and no other.
-///
-/// One call is one model turn. Its `request` is read by [requestOf]: the
-/// tools offered and the turns so far, which [messagesOf] turns into the
-/// runner's messages. The runner offers the tools and never runs them: a
+/// One call is one model turn: the tools offered and the turns so far,
+/// which [messagesOf] turns into the runner's messages. A request offering
+/// a tool by name alone is refused. The runner offers the tools and never
+/// runs them: a
 /// model that calls one is returned as [ProposedToolCalls]. The
 /// `systemPrompt` is followed by a blank line and [aboutClaudeCode]. No turn
 /// names a model, so the model is only ever the one decided.
@@ -49,18 +38,12 @@ final class ClaudeCodeDriver {
     this._sessionLifetime,
     this._clock,
     this._log,
-    this._socketUserCheck,
-    this._socket,
-    this._server,
     this._work,
   );
 
-  /// Listens on [socket] for the user [caller] alone, asking the model as
-  /// the seats in [signIns]. [claude] is the `claude` executable, by path or
-  /// by name on [path], and [flags] the ones it accepts; [limit] is how long
-  /// one call may run; [socketUserReader] reads each caller's user from the
-  /// kernel, the running kernel's by default. A socket file nothing listens
-  /// on is replaced.
+  /// Asks the model as the seats in [signIns]. [claude] is the `claude`
+  /// executable, by path or by name on [path], and [flags] the ones it
+  /// accepts; [limit] is how long one call may run.
   ///
   /// [spares] is how many combinations of sign-in, model, system prompt and
   /// tools are kept warm: after a call, a `claude` for the same four is
@@ -80,8 +63,6 @@ final class ClaudeCodeDriver {
   /// default.
   static Future<ClaudeCodeDriver> start(
     Map<ModelSignInName, runner.ClaudeCodeSignIn> signIns, {
-    required UserId caller,
-    required File socket,
     required runner.ClaudeCodeFlags flags,
     String claude = 'claude',
     String? path,
@@ -93,16 +74,14 @@ final class ClaudeCodeDriver {
     DateTime Function() clock = DateTime.now,
     Future<Directory> Function() createCallFolder = newFolderInSystemTemp,
     void Function(String line)? log,
-    SocketUserReader? socketUserReader,
   }) async {
     if (spares < 0) throw ArgumentError.value(spares, 'spares', 'negative');
     if (liveSessions < 0) {
       throw ArgumentError.value(liveSessions, 'liveSessions', 'negative');
     }
-    final server = await _bind(socket);
     final work = await Directory.systemTemp.createTemp(workingFolderPrefix);
     final say = log ?? _silent;
-    final driver = ClaudeCodeDriver._(
+    return ClaudeCodeDriver._(
       Map.unmodifiable(signIns),
       runner.ClaudeCodeLauncher(
         flags: flags,
@@ -120,13 +99,8 @@ final class ClaudeCodeDriver {
       sessionLifetime,
       clock,
       say,
-      SocketUserCheck.only(caller, reader: socketUserReader),
-      socket,
-      server,
       work,
     );
-    driver._server.listen(driver._serve);
-    return driver;
   }
 
   final Map<ModelSignInName, runner.ClaudeCodeSignIn> _signIns;
@@ -166,13 +140,9 @@ final class ClaudeCodeDriver {
   /// How long one call may run before it is killed.
   final Duration _limit;
 
-  /// Where a failed call's stderr, unreadable lines, alarms and refused
-  /// peers go: for whoever runs the driver, not the logbook. Never the token.
+  /// Where a failed call's stderr, unreadable lines and alarms go: for
+  /// whoever runs the driver, not the logbook. Never the token.
   final void Function(String line) _log;
-
-  final SocketUserCheck _socketUserCheck;
-  final File _socket;
-  final ServerSocket _server;
 
   /// The working directory of every `claude`, empty and the same for all:
   /// Claude Code writes its path near the start of every request, so one
@@ -197,31 +167,10 @@ final class ClaudeCodeDriver {
 
   static void _silent(String _) {}
 
-  /// A whole trajectory rendered as text fits well inside this.
-  static const maxCall = 16 << 20;
-
-  static Future<ServerSocket> _bind(File socket) async {
-    final address = InternetAddress(
-      socket.path,
-      type: InternetAddressType.unix,
-    );
-    if (socket.existsSync()) {
-      try {
-        (await Socket.connect(address, 0)).destroy();
-        throw StateError('a service is already listening on ${socket.path}');
-      } on SocketException {
-        socket.deleteSync();
-      }
-    }
-    return ServerSocket.bind(address, 0);
-  }
-
-  /// Stops listening and ends every spare and idle session, deleting its
-  /// folder. A call still running ends its `claude` when it finishes.
+  /// Ends every spare and idle session, deleting its folder. A call still
+  /// running ends its `claude` when it finishes.
   Future<void> close() async {
     _closed = true;
-    await _server.close();
-    if (_socket.existsSync()) _socket.deleteSync();
     final ending = [..._waiting.values, ..._idle];
     _waiting.clear();
     _idle.clear();
@@ -229,105 +178,49 @@ final class ClaudeCodeDriver {
     await _work.delete(recursive: true);
   }
 
-  /// Carries out one call from [socket]. Nothing that goes wrong in it may
-  /// escape: the server drops this future, so an escaped error would end
-  /// the process and every other call with it.
-  Future<void> _serve(Socket socket) async {
-    // A write to a caller that has gone fails here, not in `add`.
-    final callerGone = Completer<void>();
-    unawaited(
-      socket.done.then(
-        (_) {},
-        onError: (Object _) {
-          if (!callerGone.isCompleted) callerGone.complete();
-        },
-      ),
-    );
+  /// Asks [model] as the seat [signIn], given [systemPrompt] and [request],
+  /// handing each piece of the reply to [report] as it streams.
+  ///
+  /// Nothing that goes wrong in it escapes: an error it doesn't expect is
+  /// logged as an alarm and answered [StoppedPartway], since the model may
+  /// have been asked. Thrown, it would end the driver process, and the
+  /// next one would ask again.
+  Future<Outcome<ModelReply>> ask(
+    ModelSignInName signIn,
+    ModelName model,
+    String systemPrompt,
+    ModelRequest request, {
+    void Function(ReplyArriving piece)? report,
+  }) async {
     try {
-      switch (_socketUserCheck.decide(socket)) {
-        case Allowed():
-          break;
-        case final refused && (NotAllowed() || Unread()):
-          _log('refused a peer: $refused');
-          socket.destroy();
-          return;
-      }
-      final bytes = BytesBuilder(copy: false);
-      var tooLarge = false;
-      await for (final chunk in socket) {
-        if (bytes.length + chunk.length > maxCall) {
-          tooLarge = true;
-          break;
-        }
-        bytes.add(chunk);
-      }
-      if (tooLarge) {
-        _write(socket, const Finished(NothingRan('call too large')));
-        await socket.close();
-        return;
-      }
-      final ModelCall call;
-      try {
-        call = ModelCall.fromJson(
-          decodeJsonRefusingDuplicateKeysAndUnsafeIntegers(
-            utf8.decode(bytes.takeBytes(), allowMalformed: true),
-          ),
-        );
-      } on FormatException catch (e) {
-        _write(socket, Finished(NothingRan('not a call: ${e.message}')));
-        await socket.close();
-        return;
-      }
-      final outcome = await _ask(
-        call.signIn,
-        call.model,
-        call.systemPrompt,
-        call.request,
-        report: (piece) => _write(socket, Reported(piece)),
-        callerGone: callerGone.future,
+      return await _ask(
+        signIn,
+        model,
+        systemPrompt,
+        request,
+        report: report ?? (_) {},
       );
-      _write(socket, Finished(outcome));
-      await socket.close();
-    } on SocketException {
-      socket.destroy();
     } on Object catch (e) {
       final why = 'the driver failed: ${_clip('$e')}';
       _log('ALARM: $why');
-      try {
-        _write(
-          socket,
-          Finished(StoppedPartway<ModelReply>(why: why, done: null)),
-        );
-        await socket.close();
-      } on Object {
-        socket.destroy();
-      }
+      return StoppedPartway(why: why, done: null);
     }
   }
-
-  static void _write(
-    Socket socket,
-    ProgramMessage<ReplyArriving, ModelReply> message,
-  ) => socket.add(
-    utf8.encode(
-      '${jsonEncode(encodeProgramMessage(message, (p) => p.toJson(), (r) => r.toJson()))}\n',
-    ),
-  );
 
   Future<Outcome<ModelReply>> _ask(
     ModelSignInName signIn,
     ModelName model,
     String systemPrompt,
-    String text, {
+    ModelRequest request, {
     required void Function(ReplyArriving piece) report,
-    required Future<void> callerGone,
   }) async {
     final secret = _signIns[signIn];
     if (secret == null) return NothingRan('no model sign-in $signIn');
-    final ModelRequest request;
+    if (request.namedTools.isNotEmpty) {
+      return const NothingRan('not a request: $namedToolsRefused');
+    }
     final List<runner.ClaudeMessage> messages;
     try {
-      request = requestOf(text);
       messages = messagesOf(request.turns);
     } on FormatException catch (e) {
       return NothingRan('not a request: ${e.message}');
@@ -360,7 +253,7 @@ final class ClaudeCodeDriver {
         deadline: _limit,
         keepAfterAnswer: keep,
         onText: (piece) => report(ReplyArriving(piece)),
-        stop: callerGone,
+        stop: null,
         log: log,
       );
     } else {
@@ -394,7 +287,7 @@ final class ClaudeCodeDriver {
         deadline: _limit,
         keepAfterAnswer: keep,
         onText: (piece) => report(ReplyArriving(piece)),
-        stop: callerGone,
+        stop: null,
         log: log,
       );
     }

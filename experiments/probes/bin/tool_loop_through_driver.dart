@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:checked_json/checked_json.dart';
@@ -8,7 +7,6 @@ import 'package:claude_code_runner/claude_code_runner.dart'
 import 'package:is_claude_code_driver/is_claude_code_driver.dart';
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
 import 'package:is_model_vocabulary/is_model_vocabulary.dart';
-import 'package:is_unix_socket_user_check/is_unix_socket_user_check.dart';
 
 /// A whole tool loop through the driver against the real model: each
 /// proposal is answered from a fixed table, until the model replies.
@@ -16,16 +14,8 @@ Future<void> main() async {
   final seat = ModelSignInName.parse('seat-1')!;
   final model = ModelName.parse('claude-haiku-5-5')!;
   final token = ClaudeCodeSetupToken.parse(Platform.environment['T']!)!;
-  final me = switch (Process.runSync('id', ['-u']).stdout) {
-    final String uid => UserId.parse(int.parse(uid.trim()))!,
-    _ => throw StateError('id -u printed no text'),
-  };
-  final dir = await Directory('/tmp').createTemp('loop');
-  final socket = File('${dir.path}/s');
   final driver = await ClaudeCodeDriver.start(
     {seat: token},
-    caller: me,
-    socket: socket,
     flags: ClaudeCodeFlags.everyFlag,
     claude: Platform.environment['CLAUDE'] ?? '/opt/homebrew/bin/claude',
     path: '/usr/bin:/bin:/opt/homebrew/bin',
@@ -58,36 +48,13 @@ Future<void> main() async {
         ),
       ];
       for (var step = 1; step <= 4; step++) {
-        final request = ModelRequest(tools: tools, turns: turns).encode();
         final sw = Stopwatch()..start();
-        final s = await Socket.connect(
-          InternetAddress(socket.path, type: InternetAddressType.unix),
-          0,
+        final outcome = await driver.ask(
+          seat,
+          model,
+          'You are an agent. Use the tools. Never guess.',
+          ModelRequest(tools: tools, turns: turns),
         );
-        s.add(
-          utf8.encode(
-            jsonEncode(
-              ModelCall(
-                signIn: seat,
-                model: model,
-                systemPrompt: 'You are an agent. Use the tools. Never guess.',
-                request: request,
-              ).toJson(),
-            ),
-          ),
-        );
-        await s.close();
-        final lines = const LineSplitter().convert(
-          await utf8.decoder.bind(s).join(),
-        );
-        final outcome = switch (decodeProgramMessage(
-          jsonDecode(lines.last),
-          (json, _) => ReplyArriving.fromJson(json),
-          (json, _) => ModelReply.fromJson(json),
-        )) {
-          Finished(:final outcome) => outcome,
-          Reported() => throw StateError('no outcome'),
-        };
         final ms = sw.elapsedMilliseconds;
         switch (outcome) {
           case Ran(output: final ProposedToolCalls p):
@@ -116,7 +83,6 @@ Future<void> main() async {
     }
   } finally {
     await driver.close();
-    await dir.delete(recursive: true);
   }
 }
 

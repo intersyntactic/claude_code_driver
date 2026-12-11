@@ -18,7 +18,7 @@ void main() {
   tearDown(() => fake.delete());
 
   Future<void> expectAnswered({String systemPrompt = 'You are Cam.'}) async {
-    final (outcome, _) = await call(fake.socket, systemPrompt: systemPrompt);
+    final (outcome, _) = await call(fake.driver, systemPrompt: systemPrompt);
     expect((outcome as Ran<ModelReply>).output.text, 'ok');
   }
 
@@ -58,7 +58,7 @@ void main() {
     final first = await spare();
 
     final (outcome, _) = await call(
-      fake.socket,
+      fake.driver,
       request:
           '[{"role":"user","content":"hi"},{"role":"assistant","content":"ok"},'
           '{"role":"user","content":"more"}]',

@@ -1,12 +1,13 @@
 # is_claude_code_driver
 
-intersyntactic's Claude Code driver: a service on a Unix socket that
-answers a model call by running `claude -p` under a Claude Code seat. Agent
-loops hold no model credential and have no network; they propose a call,
-the airlock decides it, and this driver is the only piece that reaches
-Anthropic.
+intersyntactic's Claude Code driver: a unit of the `claude-code-driver`
+driver that takes each model call the airlock allows it from the logbook,
+answers it by running `claude -p` under a Claude Code seat, and writes the
+outcome back. Agent loops hold no model credential and have no network;
+they propose a call, the airlock decides it, and this driver is the only
+piece that reaches Anthropic.
 
-Running Claude Code is done by [claude_code_runner](https://github.com/enspyrco/claude_code_runner): the flags and environment below, the stream-json protocol, planting turns one at a time, and the checks that what ran is what was asked. That package depends on nothing of intersyntactic's and adds no text of its own. This driver adds what is intersyntactic's: the socket and its one caller, the airlock's call and turns, the paragraph after the system prompt, the outcome, and which `claude`s to keep warm. It checks again that `claude` offered only the tools asked for, so a change in the runner can't open one without the driver noticing.
+Running Claude Code is done by [claude_code_runner](https://github.com/enspyrco/claude_code_runner): the flags and environment below, the stream-json protocol, planting turns one at a time, and the checks that what ran is what was asked. That package depends on nothing of intersyntactic's and adds no text of its own. This driver adds what is intersyntactic's: taking the airlock's allowed calls from the logbook and writing their outcomes, the call's turns, the paragraph after the system prompt, and which `claude`s to keep warm. It checks again that `claude` offered only the tools asked for, so a change in the runner can't open one without the driver noticing.
 
 It is named for what it runs: the Claude Code agent, with its own tools,
 config dir and a seat licensed to one person. A call by API key would be a
@@ -89,10 +90,36 @@ claude -p --tools "" --restricted --safe-mode --strict-mcp-config \
   --include-partial-messages --model <model> --system-prompt-file <file>
 ```
 
-What the airlock approves is `model`, `systemPrompt` and `request`, each
-passed verbatim, and the rest of the command line is a constant of this
-driver's commit. So is the one paragraph added after the system prompt
-(below).
+What the airlock approves is the seat and model it grants, and the system
+prompt and request the loop wrote to the logbook, each passed verbatim. The
+rest of the command line is a constant of this driver's commit. So is the
+one paragraph added after the system prompt (below).
+
+## From the logbook
+
+The driver runs is_driver_unit_take_loop: it writes a serving entry naming
+its run (systemd's `INVOCATION_ID`), subscribes to the airlock's decisions,
+and takes each allow addressed to `claude-code-driver`. A take names the
+driver's user and a nonce made fresh for the process, so a call is acted on
+at most once per process. Then it:
+
+- reads the call's `model-request` entry and each of its pieces, each from
+  the call's own trajectory's chain, checks the joined texts against their
+  sha256, and reads the request as `{tools, turns}`. Anything that fails
+  there is `NothingRan`, since nothing has been sent;
+- asks as the grant says: its seat and its model;
+- writes the outcome after its take.
+
+A call is a read in the take loop's sense: a later process finishes an
+earlier one's unfinished call by asking again, at the cost of the seat's
+allowance for a second ask.
+
+**Effort is not sent yet.** A grant may carry an effort level, the
+person's choice. Claude Code takes one (`--effort`, on 2.1.112 and on
+2.1.311 and later), but claude_code_runner has no way to pass it yet, so the
+model's own default applies, and the driver logs `<seat> <model>: effort
+<level> granted, not sent: claude_code_runner cannot pass it yet` for each
+such call.
 
 ## One call
 
@@ -124,11 +151,10 @@ driver's commit. So is the one paragraph added after the system prompt
   from. The logbook holds the system prompt without it. The system
   prompt is a file rather than an argument, since an argument is visible to
   every user in `ps` and Linux caps one at 128 KiB.
-- **The request** takes one of two shapes. Either is_model_vocabulary's
-  `{tools, turns}` (`ModelRequest`), the tools offered and the turns so
-  far, or an array of `{"role":"user"|"assistant","content":"…"}`, as every
-  request was before tools, read as those turns with no tools. No turn
-  names a model, so `AsksTheModel`'s rule, that a model named in the
+- **The request** is is_model_vocabulary's `{tools, turns}`
+  (`ModelRequest`): the tools offered and the turns so far. One offering a
+  tool by name alone is refused, since this driver offers every tool in
+  full. No turn names a model, so `AsksTheModel`'s rule, that a model named in the
   request must be the decided one, holds by construction: only `--model`
   chooses one.
 - **The rules of a conversation are checked first.** The turns end on the
@@ -170,16 +196,15 @@ driver's commit. So is the one paragraph added after the system prompt
   error, and the real result written after it is dropped. A transcript
   that ends on a user turn is given an assistant turn, "No response
   requested.", that nobody said.
-- **The contract test** runs the installed `claude` through the driver
-  against a stand-in Messages API, and checks what reaches it: the turns,
-  roles and blocks, a long conversation whole and in order, the tool calls
-  and results as real blocks, the tools offered exactly, and a reply that
-  calls tools coming back as a proposal with the API asked once. Run it for
-  every Claude Code a host is given: `dart test
-  test/claude_code_contract_test.dart`, with `CLAUDE_CODE_CONTRACT_CLAUDE`
-  naming another command, such as `node /opt/claude-code-2.1.112/cli.js`.
+- **The contract test**, in claude_code_runner
+  ([test/claude_code_contract_test.dart](https://github.com/enspyrco/claude_code_runner/blob/main/test/claude_code_contract_test.dart)),
+  runs the installed `claude` against a stand-in Messages API, and checks
+  what reaches it: the turns, roles and blocks, a long conversation whole
+  and in order, the tool calls and results as real blocks, the tools
+  offered exactly, and a reply that calls tools coming back as a proposal
+  with the API asked once. Run it for every Claude Code a host is given.
   `shouldQuery` is not documented by Anthropic; this test is what notices
-  when a version changes it. It passes on 2.1.326 and 2.1.112. Every run
+  when a version changes it. Every run
   checks it too: any sign the model was asked before the last message is
   written (a model message starting, or an assistant message) kills
   `claude`, stops the call partway and logs an alarm, since the model was
@@ -190,7 +215,9 @@ driver's commit. So is the one paragraph added after the system prompt
 - **The logbook holds what was given to `claude -p`**, not the exact wire to
   Anthropic: Claude Code adds context of its own, such as an environment
   note and the date.
-- **Streaming.** Each text delta is reported as `ReplyArriving`.
+- **Streaming.** `ClaudeCodeDriver.ask` reports each text delta as
+  `ReplyArriving`. The logbook keeps only the outcome, so the take loop
+  drops them.
 - **A reply** is the `result` event's text: a `CutOffReply` when its
   `stop_reason` is `max_tokens` or `model_context_window_exceeded`, a
   `FinishedReply` otherwise. A model message that calls the offered tools
@@ -208,7 +235,7 @@ driver's commit. So is the one paragraph added after the system prompt
   readable usage gives none.
 - **What went wrong decides the outcome.** Until the last message is
   written, Claude Code has asked the model nothing, so a call that fails
-  then is `NothingRan`: a bad call or request, an unknown sign-in, a
+  then is `NothingRan`: an unreadable request, an unknown sign-in, a
   `claude` that does not start, the wrong MCP tools, or built-in tools at
   init while turns are still being appended. Once it is written, the
   request may already have gone, so a failure is `StoppedPartway`, with
@@ -229,7 +256,7 @@ call only writes its messages.
 
 - **A spare is one call's `claude`**, with its own home and config, used
   once and deleted, as a call started on demand would be. One long-lived
-  session for every caller would carry each call's turns into the next.
+  session for every call would carry each call's turns into the next.
 - **It belongs to one sign-in, model, system prompt and set of tools**,
   since all four are fixed when `claude` starts. After a call, a spare is
   started for its four; `n` is how many such combinations keep one, the
@@ -352,17 +379,24 @@ With the Dart SDK:
 dart pub global activate is_claude_code_driver
 ```
 
-This puts a `claude_code_driver` command on your `PATH` (in `~/.pub-cache/bin`). It runs the service described below, configured by the environment variables listed there. It needs Claude Code (`claude`) 2.1.311 or later, or 2.1.112, and a Claude Code setup token for each sign-in (see Sign-ins above). With nothing set, it exits 78 and names the first variable it is missing.
+This puts a `claude_code_driver` command on your `PATH` (in `~/.pub-cache/bin`). It runs the service described below, configured by the environment variables listed there. It needs Claude Code (`claude`) 2.1.311 or later, or 2.1.112, a Claude Code setup token for each sign-in (see Sign-ins above), and a logbook to take calls from. With nothing set, it exits 78 and names the first variable it is missing.
 
-## Running as its own service
+## Running as a driver unit
 
 ```
-CLAUDE_CODE_DRIVER_SOCKET=/run/intersyntactic-claude-code-driver/claude-code-driver.sock \
-  CLAUDE_CODE_DRIVER_CALLER=airlock \
+DRIVER_NAME=claude-code-driver \
+  LOGBOOK_READ_SOCKET=/run/intersyntactic-logbook-read/logbook.sock \
+  LOGBOOK_WRITE_SOCKET=/run/intersyntactic-logbook/logbook.sock \
   CLAUDE_CODE_DRIVER_CLAUDE=/usr/bin/claude \
   CLAUDE_CODE_DRIVER_SPARES=1 \
-  dart run is_claude_code_driver:service   # CREDENTIALS_DIRECTORY from LoadCredential=
+  dart run is_claude_code_driver:service   # CREDENTIALS_DIRECTORY from LoadCredential=, INVOCATION_ID from systemd
 ```
+
+`DRIVER_NAME` must be exactly `claude-code-driver`: this program asks only
+through Claude Code seats, so it never serves another driver. systemd sets
+`INVOCATION_ID`, which names the run in the serving entry. The socket's old
+variables, `CLAUDE_CODE_DRIVER_SOCKET` and `CLAUDE_CODE_DRIVER_CALLER`, stop
+it at start, so a unit still set up for the socket fails loudly.
 
 These are optional:
 
@@ -374,27 +408,10 @@ At start the service checks `claude --version` is 2.1.311 or later, or
 2.1.112, loads the sign-ins, and prints one line:
 
 ```
-listening on <socket> for <caller>, claude <version>, model sign-ins: <names>, spares: <n> for <seconds>s, live sessions: <n> for <seconds>s
+taking model calls allowed to claude-code-driver from the logbook as uid <uid>, run <run>, claude <version>, model sign-ins: <names>, spares: <n> for <seconds>s, live sessions: <n> for <seconds>s
 ```
 
-Any configuration it cannot start with exits 78. SIGTERM and SIGINT close it
-cleanly.
-
-The service reads who is calling from the socket as the kernel reports it
-(`SO_PEERCRED`) and closes any other user's connection unanswered. A caller
-writes one call and closes its side; the service answers JSON lines and
-closes:
-
-```
-→ {"signIn":"nick-claude-team","model":"claude-opus-5-5","systemPrompt":"…","request":"…"}
-← {"kind":"reported","progress":{"kind":"replyArriving","text":"…"}}   (any number)
-← {"kind":"finished","outcome":{"kind":"ran","output":"<the reply>"}}
-← {"kind":"finished","outcome":{"kind":"nothingRan","why":"…"}}
-← {"kind":"finished","outcome":{"kind":"stoppedPartway","why":"…","done":null}}
-```
-
-`{}` is a probe that never reaches the model:
-
-```
-← {"kind":"finished","outcome":{"kind":"nothingRan","why":"not a call: modelCall.signIn: not a string"}}
-```
+Any configuration it cannot start with exits 78, as does a logbook that
+refuses its serving entry or its subscription, which a restart would not
+change. SIGTERM and SIGINT close it cleanly once the calls already being
+made have their outcomes.
