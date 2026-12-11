@@ -413,25 +413,19 @@ Matcher loggedEndedKept(String keptAs, String reason) => anyElement(
   ),
 );
 
-/// One call to [driver]: the outcome, and what was reported on the way.
-/// [request] is a [requestFrom] shorthand.
-Future<(Outcome<ModelReply>, List<ReplyArriving>)> call(
+/// One call to [driver]. [request] is a [requestFrom] shorthand.
+Future<Outcome<ModelReply>> call(
   ClaudeCodeDriver driver, {
   ModelSignInName? signIn,
   ModelName? model,
   String systemPrompt = 'You are Cam.',
   String request = '[{"role":"user","content":"hello"}]',
-}) async {
-  final reported = <ReplyArriving>[];
-  final outcome = await driver.ask(
-    signIn ?? seat,
-    model ?? haiku,
-    systemPrompt,
-    requestFrom(request),
-    report: reported.add,
-  );
-  return (outcome, reported);
-}
+}) => driver.ask(
+  signIn ?? seat,
+  model ?? haiku,
+  systemPrompt,
+  requestFrom(request),
+);
 
 /// A test's shorthand for a request: `{tools, turns}` as
 /// is_model_vocabulary encodes it, or, for the plain conversations most

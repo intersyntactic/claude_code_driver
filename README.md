@@ -120,8 +120,8 @@ API as `output_config.effort`. `ultra` is sent as `max`, the most Claude
 Code takes (2.1.112 exits before asking if handed `ultra`). A level this
 driver doesn't know is answered `NothingRan`, and a grant with none leaves
 the model's own default, which differs by model. Effort is fixed when a
-`claude` starts, so a spare or live session is used only for a call at the
-same effort. Claude Code sends effort only to models it knows take it:
+`claude` starts, so a spare or live session is used only for a call that
+sends the same `--effort` (an `ultra` grant and a `max` grant share one). Claude Code sends effort only to models it knows take it:
 2.1.112, the version on the VisionFive 2, doesn't know the 5.5 models and
 gives them a fixed thinking budget whatever the flag says, while later
 versions pass every level through.
@@ -220,9 +220,10 @@ versions pass every level through.
 - **The logbook holds what was given to `claude -p`**, not the exact wire to
   Anthropic: Claude Code adds context of its own, such as an environment
   note and the date.
-- **Streaming.** `ClaudeCodeDriver.ask` reports each text delta as
-  `ReplyArriving`. The logbook keeps only the outcome, so the take loop
-  drops them.
+- **No streaming.** `ClaudeCodeDriver.ask` gives the reply whole, in the
+  outcome. Text Claude Code streams can be taken back when it retries after
+  an overload, and the logbook keeps only the outcome, so nothing is handed
+  out before it is final.
 - **A reply** is the `result` event's text: a `CutOffReply` when its
   `stop_reason` is `max_tokens` or `model_context_window_exceeded`, a
   `FinishedReply` otherwise. A model message that calls the offered tools

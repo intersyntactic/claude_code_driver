@@ -18,7 +18,7 @@ void main() {
   tearDown(() => fake.delete());
 
   Future<void> expectAnswered({String systemPrompt = 'You are Cam.'}) async {
-    final (outcome, _) = await call(fake.driver, systemPrompt: systemPrompt);
+    final outcome = await call(fake.driver, systemPrompt: systemPrompt);
     expect((outcome as Ran<ModelReply>).output.text, 'ok');
   }
 
@@ -57,7 +57,7 @@ void main() {
     await expectAnswered();
     final first = await spare();
 
-    final (outcome, _) = await call(
+    final outcome = await call(
       fake.driver,
       request:
           '[{"role":"user","content":"hi"},{"role":"assistant","content":"ok"},'

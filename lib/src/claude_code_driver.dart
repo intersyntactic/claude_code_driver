@@ -179,8 +179,9 @@ final class ClaudeCodeDriver {
   }
 
   /// Asks [model] as the seat [signIn] at [effort], given [systemPrompt] and
-  /// [request], handing each piece of the reply to [report] as it streams.
-  /// No [effort] is the model's own default.
+  /// [request]. No [effort] is the model's own default. The reply comes
+  /// whole in the outcome: streamed text can be retracted when Claude Code
+  /// retries, so none is handed out before it is final.
   ///
   /// Nothing that goes wrong in it escapes: an error it doesn't expect is
   /// logged as an alarm and answered [StoppedPartway], since the model may
@@ -192,17 +193,9 @@ final class ClaudeCodeDriver {
     String systemPrompt,
     ModelRequest request, {
     Effort? effort,
-    void Function(ReplyArriving piece)? report,
   }) async {
     try {
-      return await _ask(
-        signIn,
-        model,
-        systemPrompt,
-        request,
-        effort: effort,
-        report: report ?? (_) {},
-      );
+      return await _ask(signIn, model, systemPrompt, request, effort: effort);
     } on Object catch (e) {
       final why = 'the driver failed: ${_clip('$e')}';
       _log('ALARM: $why');
@@ -216,7 +209,6 @@ final class ClaudeCodeDriver {
     String systemPrompt,
     ModelRequest request, {
     required Effort? effort,
-    required void Function(ReplyArriving piece) report,
   }) async {
     final secret = _signIns[signIn];
     if (secret == null) return NothingRan('no model sign-in $signIn');
@@ -243,7 +235,7 @@ final class ClaudeCodeDriver {
     if (effort == null) {
       claudeEffort = null;
     } else {
-      claudeEffort = claudeCodeEffortOf(effort);
+      claudeEffort = _claudeCodeEfforts[effort];
       if (claudeEffort == null) {
         return NothingRan('effort $effort cannot be passed to claude code');
       }
@@ -266,7 +258,6 @@ final class ClaudeCodeDriver {
         said,
         deadline: _limit,
         keepAfterAnswer: keep,
-        onText: (piece) => report(ReplyArriving(piece)),
         stop: null,
         log: log,
       );
@@ -300,7 +291,6 @@ final class ClaudeCodeDriver {
         question,
         deadline: _limit,
         keepAfterAnswer: keep,
-        onText: (piece) => report(ReplyArriving(piece)),
         stop: null,
         log: log,
       );
@@ -636,12 +626,8 @@ enum _KeptEnded {
   final String reason;
 }
 
-/// [effort] as Claude Code's `--effort`, or null for a level it doesn't
-/// take. `ultra` is sent as `max`, the most Claude Code takes; a level this
-/// code doesn't know is null.
-runner.ClaudeCodeEffort? claudeCodeEffortOf(Effort effort) =>
-    _claudeCodeEfforts[effort];
-
+/// Each level Claude Code's `--effort` takes. `ultra` is sent as `max`, the
+/// most Claude Code takes; a level missing here is refused.
 final _claudeCodeEfforts = {
   Effort.low: runner.ClaudeCodeEffort.low,
   Effort.medium: runner.ClaudeCodeEffort.medium,

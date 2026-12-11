@@ -34,7 +34,7 @@ void main() {
     List<(String, String)> turns, {
     String systemPrompt = 'You are Cam.',
   }) async {
-    final (outcome, _) = await call(
+    final outcome = await call(
       fake.driver,
       systemPrompt: systemPrompt,
       request: request(turns),
