@@ -6,12 +6,12 @@ environment:
   sdk: ^3.13.0
 
 dependencies:
-  checked_json: ^0.5.0
-  claude_code_runner: ^0.1.0
+  checked_json: ^0.6.0
+  claude_code_runner: ^0.3.0
   is_claude_code_driver:
     path: ../..
-  is_model_vocabulary: ^0.6.0
-  is_outcome_vocabulary: ^0.2.0
+  is_model_vocabulary: ^0.7.0
+  is_outcome_vocabulary: ^0.3.0
 
 dev_dependencies:
   lints: ^6.1.0
