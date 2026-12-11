@@ -121,10 +121,11 @@ Code takes (2.1.112 exits before asking if handed `ultra`). A level this
 driver doesn't know is answered `NothingRan`, and a grant with none leaves
 the model's own default, which differs by model. Effort is fixed when a
 `claude` starts, so a spare or live session is used only for a call that
-sends the same `--effort` (an `ultra` grant and a `max` grant share one). Claude Code sends effort only to models it knows take it:
-2.1.112, the version on the VisionFive 2, doesn't know the 5.5 models and
-gives them a fixed thinking budget whatever the flag says, while later
-versions pass every level through.
+sends the same `--effort` (an `ultra` grant and a `max` grant share one).
+Claude Code sends effort only to models it knows take it: 2.1.112, the
+version on the VisionFive 2, doesn't know the 5.5 models and gives them a
+fixed thinking budget whatever the flag says, so there a grant's effort is
+not honoured. Later versions pass every level through.
 
 ## One call
 
@@ -211,9 +212,11 @@ versions pass every level through.
   `shouldQuery` is not documented by Anthropic; this test is what notices
   when a version changes it. Every run
   checks it too: any sign the model was asked before the last message is
-  written (a model message starting, or an assistant message) kills
-  `claude`, stops the call partway and logs an alarm, since the model was
-  asked about a request the airlock did not decide.
+  written (a model message starting, or an assistant message that is not
+  Claude Code's own API-failure message) kills `claude`, stops the call
+  partway and logs an alarm, since the model was asked about a request the
+  airlock did not decide. Claude Code raises some API failures before
+  sending anything, so its failure message alone is `NothingRan`.
 - **Nothing trimmed or re-encoded.** A test hands the driver whitespace at
   both ends, CRLF, a BOM, a NUL and non-ASCII, and checks that what
   `claude` reads equals each string.
