@@ -171,10 +171,8 @@ final class ModelCallTakeEntries
 
 /// Carries out [call]: reads its system prompt and request from the
 /// logbook through [get] ([readModelRequestTexts]), then asks through
-/// [driver] as its grant says. Pieces of the reply as it streams are
-/// dropped: the outcome carries the whole reply. The grant's effort is
-/// sent as Claude Code's `--effort`; with none, the model's own default
-/// applies.
+/// [driver] as its grant says. The grant's effort is sent as Claude Code's
+/// `--effort`; with none, the model's own default applies.
 Future<Outcome<ModelReply>> askAsAllowed(
   ModelCallToTake call, {
   required GetsEntry get,
