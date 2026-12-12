@@ -42,8 +42,8 @@ final class ClaudeCodeDriver {
   );
 
   /// Asks the model as the seats in [signIns]. [claude] is the `claude`
-  /// executable, by path or by name on [path], and [flags] the ones it
-  /// accepts; [limit] is how long one call may run.
+  /// executable, by path or by name on [path], 2.1.311 or later; [limit] is
+  /// how long one call may run.
   ///
   /// [spares] is how many combinations of sign-in, model, system prompt and
   /// tools are kept warm: after a call, a `claude` for the same four is
@@ -63,7 +63,6 @@ final class ClaudeCodeDriver {
   /// default.
   static Future<ClaudeCodeDriver> start(
     Map<ModelSignInName, runner.ClaudeCodeSignIn> signIns, {
-    required runner.ClaudeCodeFlags flags,
     String claude = 'claude',
     String? path,
     Duration limit = const Duration(minutes: 10),
@@ -84,7 +83,7 @@ final class ClaudeCodeDriver {
     return ClaudeCodeDriver._(
       Map.unmodifiable(signIns),
       runner.ClaudeCodeLauncher(
-        flags: flags,
+        flags: runner.ClaudeCodeFlags.everyFlag,
         workingFolder: work,
         executable: claude,
         path: path,
@@ -178,8 +177,10 @@ final class ClaudeCodeDriver {
     await _work.delete(recursive: true);
   }
 
-  /// Asks [model] as the seat [signIn], given [systemPrompt] and [request],
-  /// handing each piece of the reply to [report] as it streams.
+  /// Asks [model] as the seat [signIn] at [effort], given [systemPrompt] and
+  /// [request]. No [effort] is the model's own default. The reply comes
+  /// whole in the outcome: streamed text can be retracted when Claude Code
+  /// retries, so none is handed out before it is final.
   ///
   /// Nothing that goes wrong in it escapes: an error it doesn't expect is
   /// logged as an alarm and answered [StoppedPartway], since the model may
@@ -190,16 +191,10 @@ final class ClaudeCodeDriver {
     ModelName model,
     String systemPrompt,
     ModelRequest request, {
-    void Function(ReplyArriving piece)? report,
+    Effort? effort,
   }) async {
     try {
-      return await _ask(
-        signIn,
-        model,
-        systemPrompt,
-        request,
-        report: report ?? (_) {},
-      );
+      return await _ask(signIn, model, systemPrompt, request, effort: effort);
     } on Object catch (e) {
       final why = 'the driver failed: ${_clip('$e')}';
       _log('ALARM: $why');
@@ -212,7 +207,7 @@ final class ClaudeCodeDriver {
     ModelName model,
     String systemPrompt,
     ModelRequest request, {
-    required void Function(ReplyArriving piece) report,
+    required Effort? effort,
   }) async {
     final secret = _signIns[signIn];
     if (secret == null) return NothingRan('no model sign-in $signIn');
@@ -235,9 +230,19 @@ final class ClaudeCodeDriver {
     if (claudeModel == null) {
       return NothingRan('model $model cannot be passed to claude code');
     }
+    final runner.ClaudeCodeEffort? claudeEffort;
+    if (effort == null) {
+      claudeEffort = null;
+    } else {
+      claudeEffort = _claudeCodeEfforts[effort];
+      if (claudeEffort == null) {
+        return NothingRan('effort $effort cannot be passed to claude code');
+      }
+    }
     final setup = runner.ClaudeCodeSetup(
       signIn: secret,
       model: claudeModel,
+      effort: claudeEffort,
       systemPrompt: '$systemPrompt\n\n$aboutClaudeCode',
       tools: tools,
     );
@@ -252,7 +257,6 @@ final class ClaudeCodeDriver {
         said,
         deadline: _limit,
         keepAfterAnswer: keep,
-        onText: (piece) => report(ReplyArriving(piece)),
         stop: null,
         log: log,
       );
@@ -286,7 +290,6 @@ final class ClaudeCodeDriver {
         question,
         deadline: _limit,
         keepAfterAnswer: keep,
-        onText: (piece) => report(ReplyArriving(piece)),
         stop: null,
         log: log,
       );
@@ -359,6 +362,11 @@ final class ClaudeCodeDriver {
           done: null,
         ),
         runner.Failed(:final why, asked: false) => NothingRan(why),
+        runner.ApiFailed(:final why, asked: true) => StoppedPartway(
+          why: why,
+          done: null,
+        ),
+        runner.ApiFailed(:final why, asked: false) => NothingRan(why),
         runner.DeadlineHit(:final deadline, :final asked) =>
           asked
               ? StoppedPartway(
@@ -616,3 +624,14 @@ enum _KeptEnded {
 
   final String reason;
 }
+
+/// Each level Claude Code's `--effort` takes. `ultra` is sent as `max`, the
+/// most Claude Code takes; a level missing here is refused.
+final _claudeCodeEfforts = {
+  Effort.low: runner.ClaudeCodeEffort.low,
+  Effort.medium: runner.ClaudeCodeEffort.medium,
+  Effort.high: runner.ClaudeCodeEffort.high,
+  Effort.xhigh: runner.ClaudeCodeEffort.xhigh,
+  Effort.max: runner.ClaudeCodeEffort.max,
+  Effort.ultra: runner.ClaudeCodeEffort.max,
+};

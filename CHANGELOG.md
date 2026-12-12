@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.16.0
+
+- **Breaking:** on infra's checked_json 0.6 window list: `checked_json` ^0.6.0, `is_airlock_api` ^0.39.0, `is_model_vocabulary` ^0.7.0, `is_outcome_vocabulary` ^0.3.0, `is_driver_unit_take_loop` ^0.3.3 (which carries 0.15.0's `bin/stopped.dart` stop hook), `is_driver_version_check` ^0.5.0, `is_logbook_client` ^0.12.0, `is_shapes` ^0.8.0, and `is_content_id` ^0.2.1 directly, since `is_airlock_api` no longer re-exports the ids. `claude_code_runner` ^0.3.1.
+- A grant's effort is sent as Claude Code's `--effort`, through claude_code_runner's `ClaudeCodeSetup.effort` (new in 0.2.3); `ultra` goes as `max`, and a level the driver doesn't know is `NothingRan`. The `granted, not sent` log line is gone, and with it the `log` parameter of `askAsAllowed` and `takeLoopOfAllowedModelCalls`. `ClaudeCodeDriver.ask` takes an `effort`.
+- A model call that fails in a way Claude Code's retries don't fix (claude_code_runner 0.3.0's `ApiFailed`) stops partway, or is `NothingRan` when the model was not yet asked, with the same reason as before (`claude: <Claude Code's text>`). One printed while earlier messages are appended is now `NothingRan`, where it was a `stoppedPartway` with the `asked the model before every message was written` alarm.
+- A reply cut off by `max_tokens` or the context window is a `CutOffReply` holding all the text the model wrote. Before claude_code_runner 0.3.1, Claude Code asked the model to carry on with a message of its own, and the call came back `FinishedReply` holding only the carried-on part, or a failure when every try was cut.
+- **Breaking:** Claude Code 2.1.112 is no longer run: the service exits 78 for any `claude` older than 2.1.311, and `ClaudeCodeDriver.start` no longer takes `flags`. 2.1.112 ignored a grant's effort for the 5.5 models, and no later Claude Code runs on riscv64, so a host without a native Claude Code sends its model calls through the logbook to a driver on one that has it. The VisionFive 2 timings that were in the README are experiment 46.
+- **Breaking:** `ClaudeCodeDriver.ask` no longer takes `report`. From claude_code_runner 0.2.2, text streamed before an overload retry can be taken back, and `report` had no way to say so. Nothing in production read it: the take loop dropped the pieces. The reply comes whole in the outcome.
+- A request with a tool result carrying images is refused as `NothingRan` before Claude Code is started. `is_model_vocabulary` 0.7.0 added images to `ToolRan`; this driver doesn't send them yet, and sending the text alone would let the model answer as if it had seen them.
+- A tool input the model wrote with a key named twice is reported without the key: checked_json 0.6's refusals don't repeat what the sender wrote.
+- The end-to-end test runs against is_logbook 0.11.0, whose rules name the driver's user on a `driver:` line.
+
 ## 0.15.0
 
 - The driver takes model calls from the logbook only, as a unit of the `claude-code-driver` driver, through is_driver_unit_take_loop: a serving entry naming its run, a take of each allow addressed to it, and the outcome after the take. The Unix socket is gone, and with it `CLAUDE_CODE_DRIVER_SOCKET`, `CLAUDE_CODE_DRIVER_CALLER`, the probe `{}` and the check of the caller's user.

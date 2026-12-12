@@ -1,12 +1,15 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:checked_json/checked_json.dart';
 import 'package:is_airlock_api/is_airlock_api.dart';
+import 'package:is_content_id/is_content_id.dart';
 import 'package:is_driver_unit_take_loop/is_driver_unit_take_loop.dart';
 import 'package:is_driver_version_check/is_driver_version_check.dart'
     show TakeBody, TakeNonce;
 import 'package:is_logbook_client/is_logbook_client.dart';
-import 'package:is_logbook_format/is_logbook_format.dart' show Kind;
+import 'package:is_logbook_format/is_logbook_format.dart' show DriverName, Kind;
+import 'package:is_shapes/is_shapes.dart';
 import 'package:is_model_vocabulary/is_model_vocabulary.dart';
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
 import 'package:is_unix_socket_user_check/is_unix_socket_user_check.dart'
@@ -168,28 +171,23 @@ final class ModelCallTakeEntries
 
 /// Carries out [call]: reads its system prompt and request from the
 /// logbook through [get] ([readModelRequestTexts]), then asks through
-/// [driver] as its grant says. Pieces of the reply as it streams are
-/// dropped: the outcome carries the whole reply.
-///
-/// claude_code_runner has no way yet to pass Claude Code's `--effort`, so a
-/// grant's effort is not sent and the model's own default applies; [log] is
-/// told each time.
+/// [driver] as its grant says. The grant's effort is sent as Claude Code's
+/// `--effort`; with none, the model's own default applies.
 Future<Outcome<ModelReply>> askAsAllowed(
   ModelCallToTake call, {
   required GetsEntry get,
   required ClaudeCodeDriver driver,
-  required void Function(String line) log,
 }) async {
   switch (await readModelRequestTexts(call, get)) {
     case Ran(output: (:final systemPrompt, :final request)):
       final ModelAndSignIn(:signIn, :model) = call.granted.settings;
-      if (call.granted.effort case final effort?) {
-        log(
-          '$signIn $model: effort ${effort.wire} granted, not sent: '
-          'claude_code_runner cannot pass it yet',
-        );
-      }
-      return driver.ask(signIn, model, systemPrompt, request);
+      return driver.ask(
+        signIn,
+        model,
+        systemPrompt,
+        request,
+        effort: call.granted.effort,
+      );
     case NothingRan(:final why) || StoppedPartway(:final why):
       return NothingRan(why);
   }
@@ -343,17 +341,12 @@ DriverUnitTakeLoop<ModelCallToTake, ModelReply> takeLoopOfAllowedModelCalls({
   required WritesEntry write,
   required GetsEntry get,
   required ClaudeCodeDriver driver,
-  required void Function(String line) log,
   void Function(TakeLoopProblem problem) onProblem = writeProblemToStderr,
 }) => DriverUnitTakeLoop(
   entries: entries,
   subscribe: subscribe,
   write: write,
-  perform: (call) => askAsAllowed(
-    call,
-    get: retryingBriefFailures(get),
-    driver: driver,
-    log: log,
-  ),
+  perform: (call) =>
+      askAsAllowed(call, get: retryingBriefFailures(get), driver: driver),
   onProblem: onProblem,
 );

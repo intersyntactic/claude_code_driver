@@ -33,8 +33,7 @@ Built-in tools are kept off by walls that each hold on their own:
 1. **`--tools ""`**: the model is offered no built-in tool.
 2. **`--restricted`**: removes the tools that run code (Bash and the rest)
    and WebFetch unless `--tools` names them, so a later Claude Code that
-   reads `--tools ""` differently still has none of those. Claude Code
-   2.1.112 has no such flag (see [Claude Code 2.1.112](#claude-code-21112)).
+   reads `--tools ""` differently still has none of those.
 3. **The init check**: `claude` prints a `system`/`init` event listing the
    tools it offers. Unless that list is exactly the call's own tools, as
    `mcp__tools__<name>`, the driver kills the process. It does the same
@@ -74,8 +73,7 @@ since safe mode cannot turn those off; none runs a hook, and their agents
 cannot start without the Agent tool. Never `--bare`: it reads only
 `ANTHROPIC_API_KEY`, never a seat. In its environment,
 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` takes away requests a call
-does not ask for, such as 2.1.112's session title, which sends the prompt
-to another model. `ENABLE_TOOL_SEARCH=false` stops Claude Code sending the
+does not ask for. `ENABLE_TOOL_SEARCH=false` stops Claude Code sending the
 model a placeholder tool, `DeferredToolPlaceholder`, that init does not
 list.
 
@@ -114,12 +112,14 @@ A call is a read in the take loop's sense: a later process finishes an
 earlier one's unfinished call by asking again, at the cost of the seat's
 allowance for a second ask.
 
-**Effort is not sent yet.** A grant may carry an effort level, the
-person's choice. Claude Code takes one (`--effort`, on 2.1.112 and on
-2.1.311 and later), but claude_code_runner has no way to pass it yet, so the
-model's own default applies, and the driver logs `<seat> <model>: effort
-<level> granted, not sent: claude_code_runner cannot pass it yet` for each
-such call.
+**Effort.** A grant may carry an effort level, the person's choice. The
+driver starts `claude` with it as `--effort`, which Claude Code sends to the
+API as `output_config.effort`. `ultra` is sent as `max`, the most Claude
+Code takes. A level this
+driver doesn't know is answered `NothingRan`, and a grant with none leaves
+the model's own default, which differs by model. Effort is fixed when a
+`claude` starts, so a spare or live session is used only for a call that
+sends the same `--effort` (an `ultra` grant and a `max` grant share one).
 
 ## One call
 
@@ -185,8 +185,7 @@ such call.
   model, and only then is the next message written. Written all at once,
   the user messages are queued and run together into the last one, out of
   order. An assistant message is appended at once and carries an id of its
-  own: Claude Code joins assistant messages that share an id, and 2.1.112
-  reads two with none as sharing one. The last message is the one the
+  own: Claude Code joins assistant messages that share an id. The last message is the one the
   model answers. A 50-round history, 201 messages, reached a stand-in
   Messages API byte for byte as written, and writing it took no longer
   than writing 21: the wait is Claude Code's startup.
@@ -206,18 +205,21 @@ such call.
   `shouldQuery` is not documented by Anthropic; this test is what notices
   when a version changes it. Every run
   checks it too: any sign the model was asked before the last message is
-  written (a model message starting, or an assistant message) kills
-  `claude`, stops the call partway and logs an alarm, since the model was
-  asked about a request the airlock did not decide.
+  written (a model message starting, or an assistant message that is not
+  Claude Code's own API-failure message) kills `claude`, stops the call
+  partway and logs an alarm, since the model was asked about a request the
+  airlock did not decide. Claude Code raises some API failures before
+  sending anything, so its failure message alone is `NothingRan`.
 - **Nothing trimmed or re-encoded.** A test hands the driver whitespace at
   both ends, CRLF, a BOM, a NUL and non-ASCII, and checks that what
   `claude` reads equals each string.
 - **The logbook holds what was given to `claude -p`**, not the exact wire to
   Anthropic: Claude Code adds context of its own, such as an environment
   note and the date.
-- **Streaming.** `ClaudeCodeDriver.ask` reports each text delta as
-  `ReplyArriving`. The logbook keeps only the outcome, so the take loop
-  drops them.
+- **No streaming.** `ClaudeCodeDriver.ask` gives the reply whole, in the
+  outcome. Text Claude Code streams can be taken back when it retries after
+  an overload, and the logbook keeps only the outcome, so nothing is handed
+  out before it is final.
 - **A reply** is the `result` event's text: a `CutOffReply` when its
   `stop_reason` is `max_tokens` or `model_context_window_exceeded`, a
   `FinishedReply` otherwise. A model message that calls the offered tools
@@ -248,9 +250,9 @@ such call.
 
 ## Spares
 
-Starting Claude Code can cost more than the call: on a VisionFive 2
-(riscv64), Claude Code 2.1.112 on Node 20 takes about 14 s to answer a
-stand-in API that replies at once. With `spares: n` the driver starts the
+Starting Claude Code can cost more than the call: on a slow board it took
+14 s to answer a stand-in API that replies at once, and about 1 s from a
+spare ([experiment 46](experiments/experimental-results.md#46-startup_on_a_slow_board)). With `spares: n` the driver starts the
 next `claude` before its call arrives and leaves it waiting on stdin, so the
 call only writes its messages.
 
@@ -277,19 +279,8 @@ call only writes its messages.
   environment the way a running call does, in a folder only the driver's
   user can enter.
 
-Measured on the VisionFive 2 through this driver, against a stand-in API
-that answers at once or after 3 s:
-
-| | API | first call | with a spare |
-|---|---|---|---|
-| Node 20 | at once | 14.0 s | 0.9–1.5 s |
-| Node 20 | 3 s | 16.6 s | 3.8 s |
-| Node 24 `--no-sparkplug`, warm compile cache | at once | 7.8 s | 1.1 s |
-| Node 24 `--no-sparkplug`, warm compile cache | 3 s | 10.7 s | 4.1 s |
-
 A call's replacement spare starts while the call runs, and the two share
-the board's cores: a `claude` left waiting with nothing else running took
-0.5–0.75 s from message to result.
+the host's cores.
 
 ## Live sessions
 
@@ -323,40 +314,15 @@ after the first starts Claude Code.
   exited`, or `more were kept than allowed`. `close()` ends sessions
   without a line.
 
-Through this driver on the VisionFive 2, Claude Code 2.1.112, a stand-in API
-that answers after 3 s: a trajectory's first step 16.9 s on Node 20 (11.0 s
-on Node 24 with a warm compile cache), each step after it 3.1–3.2 s.
+On a slow board, a trajectory's first step took 16.9 s and each step after
+it 3.1–3.2 s, against a stand-in API answering after 3 s ([experiment 46](experiments/experimental-results.md#46-startup_on_a_slow_board)).
 
-## Claude Code 2.1.112
+## Claude Code versions
 
-No native Claude Code is built for riscv64. 2.1.112 is its last release in
-plain JavaScript (`cli.js`), which runs on any Node, and the driver accepts
-it alongside 2.1.311 and later; claude_code_runner's `ClaudeCodeFlags` names what each accepts.
-It has no `--safe-mode` or `--restricted`, so the driver leaves both out.
-With the rest, a check that planted a CLAUDE.md, `CLAUDE.local.md`,
-`.claude/CLAUDE.md`, skills, agents, commands, an output style,
-`settings.json` env and hooks, and an `.mcp.json` in the working directory
-and its parent found none of them loaded or run, where without those flags
-every one did.
-
-Two things it does differently, both handled: it counts the messages so
-far in an acknowledgement's `num_turns` where 2.1.326 says 0, and it asks
-permission for a tool after the model's message ends rather than as it
-streams.
-
-Node 24 from unofficial-builds crashes in Sparkplug on riscv64 unless
-started with `--no-sparkplug`, which `NODE_OPTIONS` refuses, and a compile
-cache only helps in a folder that outlives a call's home. Both belong in
-the `claude` the host gives the driver:
-
-```sh
-#!/bin/sh
-# --no-sparkplug: Node v24.22.0 and later crash in Sparkplug on riscv64
-# (https://github.com/nodejs/unofficial-builds/issues/253). It can go once a
-# v24 build carries V8 ec2f506f; until then it is harmless.
-NODE_COMPILE_CACHE=/var/cache/claude-code-driver/node exec \
-  /opt/node/bin/node --no-sparkplug /opt/claude-code-2.1.112/cli.js "$@"
-```
+The driver runs Claude Code 2.1.311 or later, which has every flag above.
+No native Claude Code is built for riscv64, so a host without one, such as
+a VisionFive 2, sends its model calls through the logbook to a driver on a
+host that has one.
 
 ## Sign-ins
 
@@ -379,7 +345,7 @@ With the Dart SDK:
 dart pub global activate is_claude_code_driver
 ```
 
-This puts a `claude_code_driver` command on your `PATH` (in `~/.pub-cache/bin`). It runs the service described below, configured by the environment variables listed there. It needs Claude Code (`claude`) 2.1.311 or later, or 2.1.112, a Claude Code setup token for each sign-in (see Sign-ins above), and a logbook to take calls from. With nothing set, it exits 78 and names the first variable it is missing.
+This puts a `claude_code_driver` command on your `PATH` (in `~/.pub-cache/bin`). It runs the service described below, configured by the environment variables listed there. It needs Claude Code (`claude`) 2.1.311 or later, a Claude Code setup token for each sign-in (see Sign-ins above), and a logbook to take calls from. With nothing set, it exits 78 and names the first variable it is missing.
 
 ## Running as a driver unit
 
@@ -404,8 +370,7 @@ These are optional:
 - `CLAUDE_CODE_DRIVER_SPARES` and `CLAUDE_CODE_DRIVER_LIVE_SESSIONS`: how many spares and live sessions are kept, 0 (none) when unset.
 - `CLAUDE_CODE_DRIVER_SPARE_LIFETIME_SECONDS` and `CLAUDE_CODE_DRIVER_SESSION_LIFETIME_SECONDS`: how long each waits before it is ended, 1800 (30 minutes) when unset. A host short of memory can set them lower.
 
-At start the service checks `claude --version` is 2.1.311 or later, or
-2.1.112, loads the sign-ins, and prints one line:
+At start the service checks `claude --version` is 2.1.311 or later, loads the sign-ins, and prints one line:
 
 ```
 taking model calls allowed to claude-code-driver from the logbook as uid <uid>, run <run>, claude <version>, model sign-ins: <names>, spares: <n> for <seconds>s, live sessions: <n> for <seconds>s

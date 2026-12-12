@@ -4,7 +4,7 @@ These are the experiments that test claude_code_driver itself rather than Claude
 
 The experiments on how Claude Code (`claude -p`) behaves are in [claude_code_runner's experiments](https://github.com/enspyrco/claude_code_runner/tree/main/experiments), because claude_code_runner is the package that runs Claude Code now. They were run while building this driver, so many of them end with a "Driver:" line linking the change they led to here.
 
-**Numbering is shared with claude_code_runner.** Its log holds experiments 1–6, 8–30, 32–34 and 37 onwards; this one holds 7, 31, 35 and 36. Numbers are never reused, because commits and PRs cite them. A new experiment takes the next number after the highest in either log.
+**Numbering is shared with claude_code_runner.** Its log holds experiments 1–6, 8–30, 32–34 and 37–45; this one holds 7, 31, 35, 36 and 46. Numbers are never reused, because commits and PRs cite them. A new experiment takes the next number after the highest in either log.
 
 An experiment whose code or raw output survived has a folder here, with a README and a `raw/` folder holding what was actually recorded. The one probe program left here is in [`probes/`](probes/).
 
@@ -38,6 +38,7 @@ Put an experiment here only if it tests the driver. One on Claude Code's behavio
 | 31 | [real_tool_loop_through_driver](real_tool_loop_through_driver/) | 25–28 Nov | 2.1.326 | a whole tool loop through the driver on the real API | raw |
 | 35 | [duplicate_key_tool_input](duplicate_key_tool_input/) | 28 Nov | (driver) | the driver kept the last of two repeated keys | raw |
 | 36 | [contract_test_runs](contract_test_runs/) | 24–25 Nov | 2.1.112, 2.1.325, 2.1.326 | the contract test passes 7 of 7 | raw |
+| 46 | startup_on_a_slow_board | 24 Nov | 2.1.112 | a spare cut a 14 s first call to about 1 s | reported |
 
 ## The experiments
 
@@ -74,6 +75,24 @@ Put an experiment here only if it tests the driver. One on Claude Code's behavio
   - v0.9.0 passed 7 of 7 on both.
   - The test is `test/claude_code_contract_test.dart`.
 - **Raw** for the Mac logs; **reported** for the hosts.
+
+### 46. startup_on_a_slow_board
+- **24 Nov, driver 0.7.0, Claude Code 2.1.112 on a VisionFive 2 (riscv64), against a stand-in Messages API that answers at once or after 3 s.**
+- **Question:** how much of a call is Claude Code's startup, and how much do spares and live sessions save?
+- **Result:**
+
+  | Node | API | first call | with a spare |
+  |---|---|---|---|
+  | 20 | at once | 14.0 s | 0.9–1.5 s |
+  | 20 | 3 s | 16.6 s | 3.8 s |
+  | 24 `--no-sparkplug`, warm compile cache | at once | 7.8 s | 1.1 s |
+  | 24 `--no-sparkplug`, warm compile cache | 3 s | 10.7 s | 4.1 s |
+
+  - A spare left waiting with nothing else running took 0.5–0.75 s from message to result; one whose replacement was starting beside it shared the board's cores.
+  - A live session, API answering after 3 s: a trajectory's first step 16.9 s on Node 20 (11.0 s on Node 24 with a warm compile cache), each step after it 3.1–3.2 s.
+- **Since:** the driver no longer runs on riscv64 (0.16.0), so this board's numbers are an upper bound on startup; no native Claude Code has been timed the same way.
+- **Driver:** https://github.com/intersyntactic/claude_code_driver/commit/c38b877 and https://github.com/intersyntactic/claude_code_driver/commit/e7ccad2
+- **Reported:** the numbers were in the README only.
 
 ## Never run
 

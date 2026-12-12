@@ -18,7 +18,7 @@ void main() {
   tearDown(() => fake.delete());
 
   /// Starts the driver with [claude], makes one call, and closes it.
-  Future<(Outcome<ModelReply>, List<ReplyArriving>)> ask(
+  Future<Outcome<ModelReply>> ask(
     String claude, {
     Duration limit = const Duration(seconds: 10),
     List<String>? log,
@@ -410,7 +410,7 @@ void main() {
   test('a reply that calls tools is a proposal, and claude is stopped at '
       'the end of its message', () async {
     final log = <String>[];
-    final (outcome, reported) = await ask(
+    final outcome = await ask(
       fake.script(
         [
           init(['mcp__tools__fetch_page']),
@@ -451,13 +451,12 @@ void main() {
       proposal.usage,
       const ModelUsage(input: 7, cacheRead: 300, output: 25, cacheCreation: 40),
     );
-    expect([for (final p in reported) p.text], ['Let me look.']);
     expect(log, isEmpty, reason: 'a proposal is a claude killed as it must be');
   });
 
   test('stops partway when claude asks the model again after the tool calls, '
       'before its rate limits', () async {
-    final (outcome, _) = await ask(
+    final outcome = await ask(
       fake.script(
         [
           init(['mcp__tools__fetch_page']),
@@ -478,7 +477,7 @@ void main() {
   });
 
   test('a call to a tool that was not offered stops partway', () async {
-    final (outcome, _) = await ask(
+    final outcome = await ask(
       fake.script(
         [
           init(['mcp__tools__fetch_page']),
@@ -496,7 +495,7 @@ void main() {
     // The input's object counts as one level, so 511 lists inside it is 512.
     Object nested(int lists) => lists == 1 ? <Object>[] : [nested(lists - 1)];
     Future<Outcome<ModelReply>> proposingDepth(int lists) async {
-      final (outcome, _) = await ask(
+      final outcome = await ask(
         fake.script(
           [
             init(['mcp__tools__fetch_page']),
@@ -544,7 +543,7 @@ void main() {
               '{"url":"https://a.example","url":"https://b.example"}',
         },
       });
-      final (outcome, _) = await ask(
+      final outcome = await ask(
         fake.script(
           [
             init(['mcp__tools__fetch_page']),
@@ -557,13 +556,13 @@ void main() {
       expect(
         stopped(outcome),
         'the model called mcp__tools__fetch_page with unreadable input: '
-        'duplicate key "url"',
+        'a key named twice in one object',
       );
     },
   );
 
   test('calls that end for another reason stop partway', () async {
-    final (outcome, _) = await ask(
+    final outcome = await ask(
       fake.script(
         [
           init(['mcp__tools__fetch_page']),
@@ -583,7 +582,7 @@ void main() {
 
   test('nothing runs when claude offers MCP tools other than those asked '
       'for, and no message is written', () async {
-    final (outcome, _) = await ask(
+    final outcome = await ask(
       fake.script([init([]), result('ok')], mcpTools: ['fetch_page', 'rm']),
       request: withTools(const [UserSaid('hi')]),
     );
@@ -597,7 +596,7 @@ void main() {
 
   test('nothing runs when claude offers built-in tools while turns are '
       'still being appended', () async {
-    final (outcome, reported) = await ask(
+    final outcome = await ask(
       fake.script([init([]), result('ok')], initTools: ['Bash', 'Read']),
       request: jsonEncode([
         {'role': 'user', 'content': 'a'},
@@ -606,14 +605,13 @@ void main() {
       ]),
     );
     expect(nothingRan(outcome), 'claude code offered tools: Bash Read');
-    expect(reported, isEmpty);
     expect(fake.conversation, hasLength(1), reason: 'only the first appended');
   });
 
   test('stops partway, and logs an alarm, when claude offers built-in '
       'tools only once the last message is written', () async {
     final log = <String>[];
-    final (outcome, reported) = await ask(
+    final outcome = await ask(
       fake.script([
         init(['Bash', 'Read']),
         delta('ran it'),
@@ -622,7 +620,6 @@ void main() {
       log: log,
     );
     expect(stopped(outcome), 'claude code offered tools: Bash Read');
-    expect(reported, isEmpty);
     expect(log.first, contains('ALARM: claude code offered tools: Bash Read'));
   });
 
@@ -631,7 +628,7 @@ void main() {
     final log = <String>[];
     // An object and 512 lists inside it: 513 levels.
     const lists = 512;
-    final (outcome, _) = await ask(
+    final outcome = await ask(
       fake.script([
         init([]),
         '{"type":"user","x":${'[' * lists}${']' * lists}}',
@@ -645,7 +642,7 @@ void main() {
   });
 
   test('refuses an init that does not list its tools', () async {
-    final (outcome, _) = await ask(
+    final outcome = await ask(
       fake.script([
         jsonEncode({'type': 'system', 'subtype': 'init'}),
         result('ok'),
@@ -717,7 +714,7 @@ void main() {
         'turn 1 says nothing',
       ),
     ]) {
-      final (outcome, _) = await ask(claude, request: withTools(turns));
+      final outcome = await ask(claude, request: withTools(turns));
       expect(nothingRan(outcome), 'not a request: $why');
     }
     expect(fake.ran, isFalse);
@@ -731,7 +728,7 @@ void main() {
         description: '',
         inputSchema: JsonObject.of({'type': 'object'}),
       );
-      final (outcome, _) = await ask(
+      final outcome = await ask(
         fake.script([init([]), result('ok')]),
         request: ModelRequest(
           tools: [long],
@@ -744,7 +741,7 @@ void main() {
   );
 
   test('nothing runs for a request that ends with an assistant turn', () async {
-    final (outcome, _) = await ask(
+    final outcome = await ask(
       fake.script([init([]), result('ok')]),
       request: jsonEncode([
         {'role': 'user', 'content': 'hi'},
@@ -771,7 +768,7 @@ void main() {
       ],
       turns: const [UserSaid('hi')],
     );
-    final (outcome, _) = await ask(claude, request: request.encode());
+    final outcome = await ask(claude, request: request.encode());
     expect(
       nothingRan(outcome),
       'not a request: this driver offers no tool by name alone',
@@ -779,8 +776,9 @@ void main() {
     expect(fake.ran, isFalse);
   });
 
-  test('streams the reply and gives the whole of it', () async {
-    final (outcome, reported) = await ask(
+  test('gives the whole reply, read across a line between its '
+      'pieces', () async {
+    final outcome = await ask(
       fake.script([
         init([]),
         delta('Hel'),
@@ -790,7 +788,6 @@ void main() {
       ]),
     );
     expect((outcome as Ran<ModelReply>).output.text, 'Hello.');
-    expect([for (final p in reported) p.text], ['Hel', 'lo.']);
   });
 
   test('runs claude with every built-in tool off, and nothing else of '
@@ -884,7 +881,7 @@ void main() {
 
   test('reports what the last model call spent, and the window', () async {
     // The shape Claude Code 2.1.311 printed on 19 Nov, two calls in one run.
-    final (outcome, _) = await ask(
+    final outcome = await ask(
       fake.script([
         init([]),
         result(
@@ -947,7 +944,7 @@ void main() {
       mcpTools: ['fetch_page'],
     );
     Future<int?> window({ModelName? model}) async {
-      final (outcome, _) = await call(
+      final outcome = await call(
         fake.driver,
         model: model,
         request: withTools(const [UserSaid('fetch it')]),
@@ -976,7 +973,7 @@ void main() {
   });
 
   test('falls back to the run totals when no iteration is listed', () async {
-    final (outcome, _) = await ask(
+    final outcome = await ask(
       fake.script([
         init([]),
         result('ok', more: {'usage': tokens(2, 0, 595, 4)}),
@@ -989,7 +986,7 @@ void main() {
   });
 
   test('gives no usage when the result reports none', () async {
-    final (outcome, _) = await ask(fake.script([init([]), result('ok')]));
+    final outcome = await ask(fake.script([init([]), result('ok')]));
     final reply = (outcome as Ran<ModelReply>).output;
     expect(reply, isA<FinishedReply>());
     expect(reply.usage, isNull);
@@ -997,7 +994,7 @@ void main() {
 
   test('a reply stopped by a token limit is cut off, not finished', () async {
     for (final stop in ['max_tokens', 'model_context_window_exceeded']) {
-      final (outcome, _) = await ask(
+      final outcome = await ask(
         fake.script([
           init([]),
           result('half a rep', more: {'stop_reason': stop}),
@@ -1011,7 +1008,7 @@ void main() {
 
   test('lets a system notice come before claude says its tools', () async {
     // What Claude Code 2.1.323 printed first with --input-format stream-json.
-    final (outcome, _) = await ask(
+    final outcome = await ask(
       fake.script([
         jsonEncode({
           'type': 'system',
@@ -1027,22 +1024,69 @@ void main() {
 
   test('stops partway when a reply arrives before claude says its '
       'tools', () async {
-    final (outcome, reported) = await ask(
+    final outcome = await ask(
       fake.script([delta('early'), init([]), result('ok')]),
     );
     expect(stopped(outcome), contains('did not say which tools'));
-    expect(reported, isEmpty);
   });
 
   test('stops partway, saying why, when claude reports an error', () async {
     // What Claude Code 2.1.311 printed, signed in to nothing.
-    final (outcome, _) = await ask(
+    final outcome = await ask(
       fake.script([
         init([]),
         result('Not logged in · Please run /login', error: true),
       ], exit: 1),
     );
     expect(stopped(outcome), 'claude: Not logged in · Please run /login');
+  });
+
+  /// Claude Code's own message for an API failure its retries did not fix.
+  final overloaded = jsonEncode({
+    'type': 'assistant',
+    'is_api_error_message': true,
+    'error': 'server_error',
+    'api_error_status': 529,
+    'message': {
+      'role': 'assistant',
+      'model': '<synthetic>',
+      'content': [
+        {'type': 'text', 'text': 'API Error: 529 Overloaded'},
+      ],
+    },
+  });
+
+  test('stops partway, saying why, when the model call fails', () async {
+    final outcome = await ask(
+      fake.script([
+        init([]),
+        overloaded,
+        result('API Error: 529 Overloaded', error: true),
+      ], exit: 1),
+    );
+    expect(stopped(outcome), 'claude: API Error: 529 Overloaded');
+  });
+
+  test('nothing runs, and no alarm is logged, when a call fails while '
+      'messages are appended', () async {
+    final log = <String>[];
+    final outcome = await ask(
+      fake.script(
+        [init([]), result('ok')],
+        onAppend: [
+          overloaded,
+          result('API Error: 529 Overloaded', error: true),
+        ],
+      ),
+      request: jsonEncode([
+        {'role': 'user', 'content': 'a'},
+        {'role': 'assistant', 'content': 'b'},
+        {'role': 'user', 'content': 'c'},
+      ]),
+      log: log,
+    );
+    expect(nothingRan(outcome), 'claude: API Error: 529 Overloaded');
+    expect(log.where((line) => line.contains('ALARM')), isEmpty);
   });
 
   test('stops partway, with an alarm, when claude asks the model about a '
@@ -1070,7 +1114,7 @@ void main() {
       }),
     ]) {
       final log = <String>[];
-      final (outcome, reported) = await ask(
+      final outcome = await ask(
         fake.script([init([]), result('ok')], onAppend: [asked]),
         request: history,
         log: log,
@@ -1079,21 +1123,20 @@ void main() {
         stopped(outcome),
         'claude code asked the model before every message was written',
       );
-      expect(reported, isEmpty);
       expect(log.first, contains('ALARM: claude code asked the model before'));
     }
   });
 
   test('stops partway when claude exits without a result', () async {
     final log = <String>[];
-    final (outcome, _) = await ask(fake.script([init([])], exit: 3), log: log);
+    final outcome = await ask(fake.script([init([])], exit: 3), log: log);
     expect(stopped(outcome), 'claude code exited');
     expect(log.single, contains('exited 3'));
     expect(log.single, isNot(contains(token.token)));
   });
 
   test('stops partway when a call runs past its limit', () async {
-    final (outcome, _) = await ask(
+    final outcome = await ask(
       fake.script([init([])], hang: true),
       limit: const Duration(milliseconds: 500),
     );
@@ -1102,7 +1145,7 @@ void main() {
 
   test('nothing runs for an unknown sign-in, and claude is not '
       'started', () async {
-    final (outcome, _) = await ask(
+    final outcome = await ask(
       fake.script([]),
       signIn: ModelSignInName.parse('someone-else')!,
     );
@@ -1111,34 +1154,8 @@ void main() {
   });
 
   test('nothing runs when claude cannot be started', () async {
-    final (outcome, _) = await ask('${fake.dir.path}/no-such-claude');
+    final outcome = await ask('${fake.dir.path}/no-such-claude');
     expect(nothingRan(outcome), startsWith('claude code did not start'));
-  });
-
-  test('gives 2.1.112 every flag but the two it lacks', () async {
-    final driver = await fake.start(
-      fake.script([init([]), result('ok')]),
-      flags: ClaudeCodeFlags.withoutSafeModeOrRestricted,
-    );
-    try {
-      final (outcome, _) = await call(fake.driver);
-      expect((outcome as Ran<ModelReply>).output.text, 'ok');
-    } finally {
-      await driver.close();
-    }
-    final args = fake.noted('args').split('\x00')..removeLast();
-    expect(
-      args,
-      ClaudeCodeLauncher.arguments(
-          ClaudeModel.parse(haiku.value)!,
-          ClaudeCodeFlags.everyFlag,
-          systemPromptFile: File(
-            '${fake.noted('scratch').trim()}/system-prompt',
-          ),
-        )
-        ..remove('--restricted')
-        ..remove('--safe-mode'),
-    );
   });
 
   test('nothing runs when the folder for a call cannot be made, and the '
@@ -1153,12 +1170,12 @@ void main() {
       },
     );
     addTearDown(driver.close);
-    final (refused, _) = await call(driver);
+    final refused = await call(driver);
     expect(
       nothingRan(refused),
       'claude code could not be set up: No space left on device',
     );
-    final (outcome, _) = await call(driver);
+    final outcome = await call(driver);
     expect((outcome as Ran<ModelReply>).output.text, 'hello');
   });
 
@@ -1176,7 +1193,7 @@ void main() {
       },
     );
     addTearDown(driver.close);
-    final (outcome, _) = await call(driver);
+    final outcome = await call(driver);
     expect(
       stopped(outcome),
       allOf(
@@ -1200,10 +1217,10 @@ void main() {
       },
     );
     addTearDown(driver.close);
-    final (failed, _) = await call(driver);
+    final failed = await call(driver);
     expect(stopped(failed), 'the driver failed: Bad state: unexpected');
     expect(log, [startsWith('ALARM: the driver failed')]);
-    final (outcome, _) = await call(driver);
+    final outcome = await call(driver);
     expect((outcome as Ran<ModelReply>).output.text, 'hello');
   });
 }

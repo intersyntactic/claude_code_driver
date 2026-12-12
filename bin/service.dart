@@ -14,7 +14,7 @@
 /// `LoadCredential=`.
 ///
 /// `CLAUDE_CODE_DRIVER_CLAUDE` is the `claude` executable, `claude` on PATH
-/// when unset; it must be 2.1.311 or later, or 2.1.112.
+/// when unset; it must be 2.1.311 or later.
 /// `CLAUDE_CODE_DRIVER_SPARES` is how many combinations of sign-in, model
 /// and system prompt keep a `claude` started and waiting, 0 when unset.
 /// `CLAUDE_CODE_DRIVER_LIVE_SESSIONS` is how many `claude`s are kept running
@@ -33,11 +33,12 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:claude_code_runner/claude_code_runner.dart';
-import 'package:is_airlock_api/is_airlock_api.dart' show DriverName, UnitRun;
+import 'package:is_airlock_api/is_airlock_api.dart' show UnitRun;
 import 'package:is_claude_code_driver/is_claude_code_driver.dart';
 import 'package:is_driver_unit_take_loop/is_driver_unit_take_loop.dart'
     show ServingRefused;
 import 'package:is_logbook_client/is_logbook_client.dart';
+import 'package:is_logbook_format/is_logbook_format.dart' show DriverName;
 import 'package:is_model_vocabulary/is_model_vocabulary.dart';
 import 'package:is_unix_socket_user_check/is_unix_socket_user_check.dart';
 
@@ -81,9 +82,9 @@ Future<void> main() async {
   final version =
       await ClaudeCodeVersion.of(claude) ??
       _fail('$claude --version did not answer with a version');
-  final flags =
-      ClaudeCodeFlags.forVersion(version) ??
-      _fail('claude $version is neither 2.1.311 or later nor 2.1.112');
+  if (ClaudeCodeFlags.forVersion(version) != ClaudeCodeFlags.everyFlag) {
+    _fail('claude $version is older than 2.1.311');
+  }
   final spares = _count(env, 'CLAUDE_CODE_DRIVER_SPARES');
   final liveSessions = _count(env, 'CLAUDE_CODE_DRIVER_LIVE_SESSIONS');
   final sessionLifetime = _lifetime(
@@ -105,7 +106,6 @@ Future<void> main() async {
   try {
     driver = await ClaudeCodeDriver.start(
       signIns,
-      flags: flags,
       claude: claude,
       spares: spares,
       spareLifetime: spareLifetime,
@@ -123,7 +123,6 @@ Future<void> main() async {
     write: LogbookWriter(writeSocket).write,
     get: reader.get,
     driver: driver,
-    log: stdout.writeln,
   );
   stdout.writeln(
     'taking model calls allowed to ${claudeCodeDriver.name} from the '

@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:checked_json/checked_json.dart';
 import 'package:claude_code_driver_probes/probe_switches.dart';
 import 'package:claude_code_runner/claude_code_runner.dart'
-    show ClaudeCodeFlags, ClaudeCodeSetupToken;
+    show ClaudeCodeSetupToken;
 import 'package:is_claude_code_driver/is_claude_code_driver.dart';
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
 import 'package:is_model_vocabulary/is_model_vocabulary.dart';
@@ -16,7 +16,6 @@ Future<void> main() async {
   final token = ClaudeCodeSetupToken.parse(Platform.environment['T']!)!;
   final driver = await ClaudeCodeDriver.start(
     {seat: token},
-    flags: ClaudeCodeFlags.everyFlag,
     claude: Platform.environment['CLAUDE'] ?? '/opt/homebrew/bin/claude',
     path: '/usr/bin:/bin:/opt/homebrew/bin',
     log: (l) => print('LOG $l'),
