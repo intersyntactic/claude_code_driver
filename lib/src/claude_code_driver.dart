@@ -42,8 +42,8 @@ final class ClaudeCodeDriver {
   );
 
   /// Asks the model as the seats in [signIns]. [claude] is the `claude`
-  /// executable, by path or by name on [path], and [flags] the ones it
-  /// accepts; [limit] is how long one call may run.
+  /// executable, by path or by name on [path], 2.1.311 or later; [limit] is
+  /// how long one call may run.
   ///
   /// [spares] is how many combinations of sign-in, model, system prompt and
   /// tools are kept warm: after a call, a `claude` for the same four is
@@ -63,7 +63,6 @@ final class ClaudeCodeDriver {
   /// default.
   static Future<ClaudeCodeDriver> start(
     Map<ModelSignInName, runner.ClaudeCodeSignIn> signIns, {
-    required runner.ClaudeCodeFlags flags,
     String claude = 'claude',
     String? path,
     Duration limit = const Duration(minutes: 10),
@@ -84,7 +83,7 @@ final class ClaudeCodeDriver {
     return ClaudeCodeDriver._(
       Map.unmodifiable(signIns),
       runner.ClaudeCodeLauncher(
-        flags: flags,
+        flags: runner.ClaudeCodeFlags.everyFlag,
         workingFolder: work,
         executable: claude,
         path: path,

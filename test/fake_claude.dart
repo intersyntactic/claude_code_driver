@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:claude_code_runner/claude_code_runner.dart'
-    show ClaudeCodeFlags, ClaudeCodeSetupToken;
+    show ClaudeCodeSetupToken;
 import 'package:is_claude_code_driver/is_claude_code_driver.dart';
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
 import 'package:is_model_vocabulary/is_model_vocabulary.dart';
@@ -107,14 +107,14 @@ List<String> proposing(
   streamed({'type': 'message_stop'}),
 ];
 
-/// What Claude Code acknowledges an appended message with, as 2.1.112 does:
-/// its `num_turns` counts the messages so far, not the model's turns.
+/// What Claude Code acknowledges an appended message with: a result that
+/// spent no time on the API.
 final ack = jsonEncode({
   'type': 'result',
   'subtype': 'success',
   'is_error': false,
   'duration_api_ms': 0,
-  'num_turns': 2,
+  'num_turns': 0,
   'result': '',
   'modelUsage': <String, Object?>{},
 });
@@ -372,7 +372,6 @@ done
   /// Starts the driver with [claude], as [driver].
   Future<ClaudeCodeDriver> start(
     String claude, {
-    ClaudeCodeFlags flags = ClaudeCodeFlags.everyFlag,
     Duration limit = const Duration(seconds: 10),
     int spares = 0,
     Duration spareLifetime = const Duration(minutes: 30),
@@ -384,7 +383,6 @@ done
     List<String>? log,
   }) async => driver = await ClaudeCodeDriver.start(
     {seat: token},
-    flags: flags,
     claude: claude,
     path: '/usr/bin:/bin',
     limit: limit,

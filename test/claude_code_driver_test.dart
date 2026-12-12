@@ -1158,32 +1158,6 @@ void main() {
     expect(nothingRan(outcome), startsWith('claude code did not start'));
   });
 
-  test('gives 2.1.112 every flag but the two it lacks', () async {
-    final driver = await fake.start(
-      fake.script([init([]), result('ok')]),
-      flags: ClaudeCodeFlags.withoutSafeModeOrRestricted,
-    );
-    try {
-      final outcome = await call(fake.driver);
-      expect((outcome as Ran<ModelReply>).output.text, 'ok');
-    } finally {
-      await driver.close();
-    }
-    final args = fake.noted('args').split('\x00')..removeLast();
-    expect(
-      args,
-      ClaudeCodeLauncher.arguments(
-          ClaudeModel.parse(haiku.value)!,
-          ClaudeCodeFlags.everyFlag,
-          systemPromptFile: File(
-            '${fake.noted('scratch').trim()}/system-prompt',
-          ),
-        )
-        ..remove('--restricted')
-        ..remove('--safe-mode'),
-    );
-  });
-
   test('nothing runs when the folder for a call cannot be made, and the '
       'next call is asked', () async {
     var failNext = true;
