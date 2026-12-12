@@ -252,7 +252,7 @@ sends the same `--effort` (an `ultra` grant and a `max` grant share one).
 
 Starting Claude Code can cost more than the call: on a slow board it took
 14 s to answer a stand-in API that replies at once, and about 1 s from a
-spare ([experiment 44](experiments/experimental-results.md#44-startup_on_a_slow_board)). With `spares: n` the driver starts the
+spare ([experiment 46](experiments/experimental-results.md#46-startup_on_a_slow_board)). With `spares: n` the driver starts the
 next `claude` before its call arrives and leaves it waiting on stdin, so the
 call only writes its messages.
 
@@ -315,7 +315,7 @@ after the first starts Claude Code.
   without a line.
 
 On a slow board, a trajectory's first step took 16.9 s and each step after
-it 3.1–3.2 s, against a stand-in API answering after 3 s ([experiment 44](experiments/experimental-results.md#44-startup_on_a_slow_board)).
+it 3.1–3.2 s, against a stand-in API answering after 3 s ([experiment 46](experiments/experimental-results.md#46-startup_on_a_slow_board)).
 
 ## Claude Code versions
 
