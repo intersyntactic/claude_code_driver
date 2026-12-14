@@ -32,13 +32,33 @@ String delta(String text) => jsonEncode({
   },
 });
 
-/// A seat's rate limits as Claude Code reports them, allowed.
-String rateLimit() => jsonEncode({
+/// A seat's rate limits as Claude Code reports them: [status] overall, and
+/// its five-hour and seven-day windows when given, each a status and
+/// utilisation.
+String rateLimit({
+  String status = 'allowed',
+  (String, num)? fiveHour,
+  (String, num)? sevenDay,
+}) => jsonEncode({
   'type': 'rate_limit_event',
   'rate_limit_info': {
-    'status': 'allowed',
+    'status': status,
     'rateLimitType': 'five_hour',
     'resetsAt': 1796283000,
+    'unifiedWindows': {
+      if (fiveHour case (final status, final used))
+        'five_hour': {
+          'utilization': used,
+          'resetsAt': 1796283000,
+          'status': status,
+        },
+      if (sevenDay case (final status, final used))
+        'seven_day': {
+          'utilization': used,
+          'resetsAt': 1796601600,
+          'status': status,
+        },
+    },
   },
 });
 

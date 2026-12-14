@@ -451,6 +451,9 @@ void main() {
       proposal.usage,
       const ModelUsage(input: 7, cacheRead: 300, output: 25, cacheCreation: 40),
     );
+    // Claude Code's rate limits come on the line after the message; the
+    // runner waits for them before settling the proposal.
+    expect(proposal.planUsage?.status, PlanStatus.allowed);
     expect(log, isEmpty, reason: 'a proposal is a claude killed as it must be');
   });
 
@@ -787,7 +790,9 @@ void main() {
         result('Hello.'),
       ]),
     );
-    expect((outcome as Ran<ModelReply>).output.text, 'Hello.');
+    final reply = (outcome as Ran<ModelReply>).output;
+    expect(reply.text, 'Hello.');
+    expect(reply.planUsage, isNull, reason: 'the event said nothing');
   });
 
   test('runs claude with every built-in tool off, and nothing else of '
@@ -990,6 +995,68 @@ void main() {
     final reply = (outcome as Ran<ModelReply>).output;
     expect(reply, isA<FinishedReply>());
     expect(reply.usage, isNull);
+    expect(reply.planUsage, isNull, reason: 'no rate-limit event came');
+  });
+
+  test('reports the seat\'s plan usage from claude\'s rate-limit '
+      'event', () async {
+    final outcome = await ask(
+      fake.script([
+        init([]),
+        rateLimit(
+          status: 'allowed_warning',
+          fiveHour: ('allowed', 0.15),
+          sevenDay: ('allowed_warning', 0.75),
+        ),
+        result('ok'),
+      ]),
+    );
+    final plan = (outcome as Ran<ModelReply>).output.planUsage!;
+    expect(plan.status, PlanStatus.allowedWithWarning);
+    expect(plan.windows, [
+      PlanWindow.of(
+        length: const Duration(hours: 5),
+        used: 0.15,
+        resetsAt: DateTime.fromMillisecondsSinceEpoch(1796283000 * 1000),
+        status: PlanStatus.allowed,
+      ),
+      PlanWindow.of(
+        length: const Duration(days: 7),
+        used: 0.75,
+        resetsAt: DateTime.fromMillisecondsSinceEpoch(1796601600 * 1000),
+        status: PlanStatus.allowedWithWarning,
+      ),
+    ]);
+  });
+
+  test('plan usage keeps a status claude has no name for as unknown, and '
+      'leaves out a window with no utilisation', () async {
+    final outcome = await ask(
+      fake.script([
+        init([]),
+        jsonEncode({
+          'type': 'rate_limit_event',
+          'rate_limit_info': {
+            'status': 'throttled',
+            'unifiedWindows': {
+              'five_hour': {'status': 'allowed'},
+              'seven_day': {'status': 'throttled', 'utilization': 0.5},
+            },
+          },
+        }),
+        result('ok'),
+      ]),
+    );
+    final plan = (outcome as Ran<ModelReply>).output.planUsage!;
+    expect(plan.status, PlanStatus.unknown);
+    expect(plan.windows, [
+      PlanWindow.of(
+        length: const Duration(days: 7),
+        used: 0.5,
+        resetsAt: null,
+        status: PlanStatus.unknown,
+      ),
+    ]);
   });
 
   test('a reply stopped by a token limit is cut off, not finished', () async {

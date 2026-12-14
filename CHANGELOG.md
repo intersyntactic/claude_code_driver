@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.17.0
+
+- A reply now carries the seat's plan usage (`ModelReply.planUsage`) from Claude Code's last `rate_limit_event` in the run, on a proposal of tools as well as an answer. The plan's status maps as `allowed`, `allowed_warning` → `allowedWithWarning`, `rejected`, and anything else → `unknown`. The five-hour and seven-day windows become windows of the general limit, 300 and 10080 minutes long, with Claude Code's `utilization` (a fraction, 1 is the whole window) as `used`, and their reset time and status. A window with no utilisation is left out. When no event came, or one with neither a status nor a window, `planUsage` is null: no report, not unlimited.
+
 ## 0.16.0
 
 - **Breaking:** on infra's checked_json 0.6 window list: `checked_json` ^0.6.0, `is_airlock_api` ^0.39.0, `is_model_vocabulary` ^0.7.0, `is_outcome_vocabulary` ^0.3.0, `is_driver_unit_take_loop` ^0.3.3 (which carries 0.15.0's `bin/stopped.dart` stop hook), `is_driver_version_check` ^0.5.0, `is_logbook_client` ^0.12.0, `is_shapes` ^0.8.0, and `is_content_id` ^0.2.1 directly, since `is_airlock_api` no longer re-exports the ids. `claude_code_runner` ^0.3.1.
