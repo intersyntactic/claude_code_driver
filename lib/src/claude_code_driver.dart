@@ -339,20 +339,31 @@ final class ClaudeCodeDriver {
   /// of tools, whose run ends before Claude Code says it.
   static Outcome<ModelReply> _outcomeOf(runner.RunResult result, int? window) =>
       switch (result) {
-        runner.Answered(:final text, :final usage, :final stop) => Ran(
-          switch (stop) {
+        runner.Answered(
+          :final text,
+          :final usage,
+          :final stop,
+          :final rateLimits,
+        ) =>
+          Ran(switch (stop) {
             runner.AnswerStop.finished => FinishedReply(
               text: text,
               usage: _usage(usage, null),
+              planUsage: _planUsage(rateLimits),
             ),
             runner.AnswerStop.cutOff => CutOffReply(
               text: text,
               usage: _usage(usage, null),
+              planUsage: _planUsage(rateLimits),
             ),
-          },
-        ),
-        runner.ToolsProposed(:final text, :final calls, :final usage) =>
-          _proposed(text, calls, _usage(usage, window)),
+          }),
+        runner.ToolsProposed(
+          :final text,
+          :final calls,
+          :final usage,
+          :final rateLimits,
+        ) =>
+          _proposed(text, calls, _usage(usage, window), _planUsage(rateLimits)),
         runner.Refused(:final why) => StoppedPartway(
           why: 'claude: ${_words(why)}',
           done: null,
@@ -382,6 +393,7 @@ final class ClaudeCodeDriver {
     String text,
     List<runner.ToolCall> calls,
     ModelUsage? usage,
+    PlanUsage? planUsage,
   ) {
     final proposed = <ToolCall>[];
     for (final call in calls) {
@@ -401,8 +413,58 @@ final class ClaudeCodeDriver {
         ),
       );
     }
-    return Ran(ProposedToolCalls(text: text, calls: proposed, usage: usage));
+    return Ran(
+      ProposedToolCalls(
+        text: text,
+        calls: proposed,
+        usage: usage,
+        planUsage: planUsage,
+      ),
+    );
   }
+
+  /// Claude Code's last rate-limit report in the run as the seat's plan
+  /// usage; null when it sent none, or one with nothing in it.
+  static PlanUsage? _planUsage(runner.RateLimits? limits) {
+    if (limits == null) return null;
+    final windows = [
+      ?_planWindow(limits.fiveHour, const Duration(hours: 5)),
+      ?_planWindow(limits.sevenDay, const Duration(days: 7)),
+    ];
+    // The runner reads a missing status as unknown, so an event with no
+    // status and no windows said nothing.
+    if (windows.isEmpty && limits.status == runner.RateLimitStatus.unknown) {
+      return null;
+    }
+    return PlanUsage.of(status: _planStatus(limits.status), windows: windows);
+  }
+
+  /// One of the plan's general windows, [length] long; null when Claude
+  /// Code gave no utilisation a [PlanWindow] can hold.
+  static PlanWindow? _planWindow(runner.RateLimitWindow? w, Duration length) =>
+      switch (w) {
+        runner.RateLimitWindow(
+          :final status,
+          utilisation: final used?,
+          :final resetsAt,
+        )
+            when used >= 0 && used.isFinite =>
+          PlanWindow.of(
+            length: length,
+            used: used,
+            resetsAt: resetsAt,
+            status: _planStatus(status),
+          ),
+        _ => null,
+      };
+
+  static PlanStatus _planStatus(runner.RateLimitStatus status) =>
+      switch (status) {
+        runner.RateLimitStatus.allowed => PlanStatus.allowed,
+        runner.RateLimitStatus.allowedWarning => PlanStatus.allowedWithWarning,
+        runner.RateLimitStatus.rejected => PlanStatus.rejected,
+        runner.RateLimitStatus.unknown => PlanStatus.unknown,
+      };
 
   /// [usage] as is_model_vocabulary's, with [window] when it names none.
   static ModelUsage? _usage(runner.RunUsage? usage, int? window) =>
