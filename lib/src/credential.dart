@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:claude_code_runner/claude_code_runner.dart';
+import 'package:claude_code_as_model/claude_code_as_model.dart';
 import 'package:is_model_vocabulary/is_model_vocabulary.dart';
 
 /// Every file in [directory], each a sign-in's credential named for its

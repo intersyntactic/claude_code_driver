@@ -2,25 +2,24 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:claude_code_runner/claude_code_runner.dart' as runner;
+import 'package:claude_code_as_model/claude_code_as_model.dart' as claude_code;
 import 'package:is_model_vocabulary/is_model_vocabulary.dart';
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
 
 import 'claude_messages.dart';
 
 /// The Claude Code driver's asking: each call goes to the model through
-/// claude_code_runner, signed in as the seat the call names, with every
-/// built-in tool switched off. The calls come from the logbook, as the
-/// airlock allows them (see `takeLoopOfAllowedModelCalls`). It runs as its
-/// own user, so a seat's token is readable by this process and no other.
+/// claude_code_as_model, signed in as the seat the call names, with every
+/// built-in tool switched off. The calls come from the logbook, as the airlock
+/// allows them (see `takeLoopOfAllowedModelCalls`). It runs as its own user, so
+/// a seat's token is readable by this process and no other.
 ///
-/// One call is one model turn: the tools offered and the turns so far,
-/// which [messagesOf] turns into the runner's messages. A request offering
-/// a tool by name alone is refused. The runner offers the tools and never
-/// runs them: a
-/// model that calls one is returned as [ProposedToolCalls]. The
-/// `systemPrompt` is followed by a blank line and [aboutClaudeCode]. No turn
-/// names a model, so the model is only ever the one decided.
+/// One call is one model turn: the tools offered and the turns so far, which
+/// [messagesOf] turns into claude_code_as_model's messages. A request offering
+/// a tool by name alone is refused. claude_code_as_model offers the tools and
+/// never runs them: a model that calls one is returned as [ProposedToolCalls].
+/// The `systemPrompt` is followed by a blank line and [aboutClaudeCode]. No
+/// turn names a model, so the model is only ever the one decided.
 ///
 /// What the driver decides on its own is which `claude`s to keep warm:
 /// spares started ahead of a call, and live sessions kept after one.
@@ -62,7 +61,7 @@ final class ClaudeCodeDriver {
   /// config and system prompt in, a new one in the system temp folder by
   /// default.
   static Future<ClaudeCodeDriver> start(
-    Map<ModelSignInName, runner.ClaudeCodeSignIn> signIns, {
+    Map<ModelSignInName, claude_code.ClaudeCodeSignIn> signIns, {
     String claude = 'claude',
     String? path,
     Duration limit = const Duration(minutes: 10),
@@ -82,8 +81,7 @@ final class ClaudeCodeDriver {
     final say = log ?? _silent;
     return ClaudeCodeDriver._(
       Map.unmodifiable(signIns),
-      runner.ClaudeCodeLauncher(
-        flags: runner.ClaudeCodeFlags.everyFlag,
+      claude_code.ClaudeCodeLauncher(
         workingFolder: work,
         executable: claude,
         path: path,
@@ -102,11 +100,11 @@ final class ClaudeCodeDriver {
     );
   }
 
-  final Map<ModelSignInName, runner.ClaudeCodeSignIn> _signIns;
+  final Map<ModelSignInName, claude_code.ClaudeCodeSignIn> _signIns;
 
   /// How every `claude` is started: the executable, its flags, the working
   /// folder, the call folder and the log.
-  final runner.ClaudeCodeLauncher _launcher;
+  final claude_code.ClaudeCodeLauncher _launcher;
 
   /// How many combinations of sign-in, model, system prompt and tools keep
   /// a spare, and how long one may wait before it is replaced.
@@ -119,7 +117,7 @@ final class ClaudeCodeDriver {
       Directory.systemTemp.createTemp('claude-code-call');
 
   /// The waiting spares, least recently used first.
-  final _waiting = <_KeepKey, _Kept<runner.WaitingClaude>>{};
+  final _waiting = <_KeepKey, _Kept<claude_code.WaitingClaude>>{};
 
   /// How many idle `claude`s are kept for their trajectory's next step, and
   /// how long one may wait for it.
@@ -127,7 +125,7 @@ final class ClaudeCodeDriver {
   final Duration _sessionLifetime;
 
   /// The idle sessions, least recently used first.
-  final _idle = <_Kept<runner.AnsweredClaude>>[];
+  final _idle = <_Kept<claude_code.AnsweredClaude>>[];
 
   /// Each seat and model's context window, as its latest whole reply said.
   /// Claude Code names the window only in a run's result, so a proposal of
@@ -214,23 +212,23 @@ final class ClaudeCodeDriver {
     if (request.namedTools.isNotEmpty) {
       return const NothingRan('not a request: $namedToolsRefused');
     }
-    final List<runner.ClaudeMessage> messages;
+    final List<claude_code.ClaudeMessage> messages;
     try {
       messages = messagesOf(request.turns);
     } on FormatException catch (e) {
       return NothingRan('not a request: ${e.message}');
     }
-    final List<runner.OfferedTool> tools;
+    final List<claude_code.OfferedTool> tools;
     try {
       tools = [for (final tool in request.tools) offeredToolOf(tool)];
     } on FormatException catch (e) {
       return NothingRan(e.message);
     }
-    final claudeModel = runner.ClaudeModel.parse(model.value);
+    final claudeModel = claude_code.ClaudeModel.parse(model.value);
     if (claudeModel == null) {
       return NothingRan('model $model cannot be passed to claude code');
     }
-    final runner.ClaudeCodeEffort? claudeEffort;
+    final claude_code.ClaudeCodeEffort? claudeEffort;
     if (effort == null) {
       claudeEffort = null;
     } else {
@@ -239,7 +237,7 @@ final class ClaudeCodeDriver {
         return NothingRan('effort $effort cannot be passed to claude code');
       }
     }
-    final setup = runner.ClaudeCodeSetup(
+    final setup = claude_code.ClaudeCodeSetup(
       signIn: secret,
       model: claudeModel,
       effort: claudeEffort,
@@ -251,7 +249,7 @@ final class ClaudeCodeDriver {
     void log(String line) => _log('$call: $line');
     final keep = _liveSessions > 0 && !_closed;
 
-    final runner.RunEnded ended;
+    final claude_code.RunEnded ended;
     if (_continuable(key, messages) case (final session, final said)) {
       ended = await session.run(
         said,
@@ -261,23 +259,23 @@ final class ClaudeCodeDriver {
         log: log,
       );
     } else {
-      final runner.WaitingClaude claude;
+      final claude_code.WaitingClaude claude;
       if (_takeSpare(key) case final spare?) {
         claude = spare;
       } else {
-        switch (await runner.WaitingClaude.start(setup, _launcher)) {
-          case runner.Started(claude: final started):
+        switch (await claude_code.WaitingClaude.start(setup, _launcher)) {
+          case claude_code.Started(claude: final started):
             claude = started;
-          case runner.NotStarted(:final why):
+          case claude_code.NotStarted(:final why):
             return NothingRan(why);
-          case runner.NotStartedFolderLeft(:final why):
+          case claude_code.NotStartedFolderLeft(:final why):
             log(why);
             return StoppedPartway(why: why, done: null);
         }
       }
       if (_spares > 0) unawaited(_keepSpare(key));
       final (planted, question) = switch (messages) {
-        [...final planted, final runner.UserMessage question] => (
+        [...final planted, final claude_code.UserMessage question] => (
           planted,
           question,
         ),
@@ -297,25 +295,27 @@ final class ClaudeCodeDriver {
 
     final (:result, :initTools, :folderLeft) = ended;
     final offered = {for (final tool in tools) tool.name.offered};
-    // The runner checks this too; the driver checks again, so a change in
-    // the runner can't open a tool without the driver noticing.
+    // claude_code_as_model checks this too; the driver checks again, so a
+    // change in claude_code_as_model can't open a tool without the driver
+    // noticing.
     if (initTools != null &&
         !_same(initTools.toSet(), offered) &&
-        (result is runner.Answered || result is runner.ToolsProposed)) {
+        (result is claude_code.Answered ||
+            result is claude_code.ToolsProposed)) {
       final why = 'claude code offered tools: ${initTools.join(' ')}';
-      log('ALARM: $why, and the runner let it through');
-      if (result case runner.Answered(kept: final kept?)) {
+      log('ALARM: $why, and claude_code_as_model let it through');
+      if (result case claude_code.Answered(kept: final kept?)) {
         await kept.end();
       }
       return StoppedPartway(why: why, done: null);
     }
-    if (result case runner.Answered(
-      usage: runner.RunUsage(contextWindow: final window?),
+    if (result case claude_code.Answered(
+      usage: claude_code.RunUsage(contextWindow: final window?),
     )) {
       _contextWindows[(signIn, model)] = window;
     }
     final outcome = _outcomeOf(result, _contextWindows[(signIn, model)]);
-    if (result case runner.Answered(kept: final kept?)) {
+    if (result case claude_code.Answered(kept: final kept?)) {
       if (_closed) {
         await kept.end();
       } else {
@@ -337,61 +337,59 @@ final class ClaudeCodeDriver {
   /// [result] as the outcome the airlock reads. [window] is the context
   /// window remembered for the call's seat and model, given to a proposal
   /// of tools, whose run ends before Claude Code says it.
-  static Outcome<ModelReply> _outcomeOf(runner.RunResult result, int? window) =>
-      switch (result) {
-        runner.Answered(
-          :final text,
-          :final usage,
-          :final stop,
-          :final rateLimits,
-        ) =>
-          Ran(switch (stop) {
-            runner.AnswerStop.finished => FinishedReply(
-              text: text,
-              usage: _usage(usage, null),
-              planUsage: _planUsage(rateLimits),
-            ),
-            runner.AnswerStop.cutOff => CutOffReply(
-              text: text,
-              usage: _usage(usage, null),
-              planUsage: _planUsage(rateLimits),
-            ),
-          }),
-        runner.ToolsProposed(
-          :final text,
-          :final calls,
-          :final usage,
-          :final rateLimits,
-        ) =>
-          _proposed(text, calls, _usage(usage, window), _planUsage(rateLimits)),
-        runner.Refused(:final why) => StoppedPartway(
-          why: 'claude: ${_words(why)}',
-          done: null,
+  static Outcome<ModelReply> _outcomeOf(
+    claude_code.RunResult result,
+    int? window,
+  ) => switch (result) {
+    claude_code.Answered(
+      :final text,
+      :final usage,
+      :final stop,
+      :final rateLimits,
+    ) =>
+      Ran(switch (stop) {
+        claude_code.AnswerStop.finished => FinishedReply(
+          text: text,
+          usage: _usage(usage, null),
+          planUsage: _planUsage(rateLimits),
         ),
-        runner.Failed(:final why, asked: true) => StoppedPartway(
-          why: why,
-          done: null,
+        claude_code.AnswerStop.cutOff => CutOffReply(
+          text: text,
+          usage: _usage(usage, null),
+          planUsage: _planUsage(rateLimits),
         ),
-        runner.Failed(:final why, asked: false) => NothingRan(why),
-        runner.ApiFailed(:final why, asked: true) => StoppedPartway(
-          why: why,
-          done: null,
-        ),
-        runner.ApiFailed(:final why, asked: false) => NothingRan(why),
-        runner.DeadlineHit(:final deadline, :final asked) =>
-          asked
-              ? StoppedPartway(
-                  why: 'timed out after ${deadline.inSeconds}s',
-                  done: null,
-                )
-              : NothingRan('timed out after ${deadline.inSeconds}s'),
-      };
+      }),
+    claude_code.ToolsProposed(
+      :final text,
+      :final calls,
+      :final usage,
+      :final rateLimits,
+    ) =>
+      _proposed(text, calls, _usage(usage, window), _planUsage(rateLimits)),
+    claude_code.Refused(:final why) => StoppedPartway(
+      why: 'claude: ${_words(why)}',
+      done: null,
+    ),
+    claude_code.Failed(:final why, asked: true) => StoppedPartway(
+      why: why,
+      done: null,
+    ),
+    claude_code.Failed(:final why, asked: false) => NothingRan(why),
+    claude_code.ApiFailed(:final why) => StoppedPartway(why: why, done: null),
+    claude_code.DeadlineHit(:final deadline, :final asked) =>
+      asked
+          ? StoppedPartway(
+              why: 'timed out after ${deadline.inSeconds}s',
+              done: null,
+            )
+          : NothingRan('timed out after ${deadline.inSeconds}s'),
+  };
 
   /// The tools the model called, as is_model_vocabulary's calls; a call
   /// that can't be one stops the call, the model having been asked.
   static Outcome<ModelReply> _proposed(
     String text,
-    List<runner.ToolCall> calls,
+    List<claude_code.ToolCall> calls,
     ModelUsage? usage,
     PlanUsage? planUsage,
   ) {
@@ -425,15 +423,16 @@ final class ClaudeCodeDriver {
 
   /// Claude Code's last rate-limit report in the run as the seat's plan
   /// usage; null when it sent none, or one with nothing in it.
-  static PlanUsage? _planUsage(runner.RateLimits? limits) {
+  static PlanUsage? _planUsage(claude_code.RateLimits? limits) {
     if (limits == null) return null;
     final windows = [
       ?_planWindow(limits.fiveHour, const Duration(hours: 5)),
       ?_planWindow(limits.sevenDay, const Duration(days: 7)),
     ];
-    // The runner reads a missing status as unknown, so an event with no
-    // status and no windows said nothing.
-    if (windows.isEmpty && limits.status == runner.RateLimitStatus.unknown) {
+    // claude_code_as_model reads a missing status as unknown, so an event with
+    // no status and no windows said nothing.
+    if (windows.isEmpty &&
+        limits.status == claude_code.RateLimitStatus.unknown) {
       return null;
     }
     return PlanUsage.of(status: _planStatus(limits.status), windows: windows);
@@ -441,36 +440,39 @@ final class ClaudeCodeDriver {
 
   /// One of the plan's general windows, [length] long; null when Claude
   /// Code gave no utilisation a [PlanWindow] can hold.
-  static PlanWindow? _planWindow(runner.RateLimitWindow? w, Duration length) =>
-      switch (w) {
-        runner.RateLimitWindow(
-          :final status,
-          utilisation: final used?,
-          :final resetsAt,
-        )
-            when used >= 0 && used.isFinite =>
-          PlanWindow.of(
-            length: length,
-            used: used,
-            resetsAt: resetsAt,
-            status: _planStatus(status),
-          ),
-        _ => null,
-      };
+  static PlanWindow? _planWindow(
+    claude_code.RateLimitWindow? w,
+    Duration length,
+  ) => switch (w) {
+    claude_code.RateLimitWindow(
+      :final status,
+      utilisation: final used?,
+      :final resetsAt,
+    )
+        when used >= 0 && used.isFinite =>
+      PlanWindow.of(
+        length: length,
+        used: used,
+        resetsAt: resetsAt,
+        status: _planStatus(status),
+      ),
+    _ => null,
+  };
 
-  static PlanStatus _planStatus(runner.RateLimitStatus status) =>
+  static PlanStatus _planStatus(claude_code.RateLimitStatus status) =>
       switch (status) {
-        runner.RateLimitStatus.allowed => PlanStatus.allowed,
-        runner.RateLimitStatus.allowedWarning => PlanStatus.allowedWithWarning,
-        runner.RateLimitStatus.rejected => PlanStatus.rejected,
-        runner.RateLimitStatus.unknown => PlanStatus.unknown,
+        claude_code.RateLimitStatus.allowed => PlanStatus.allowed,
+        claude_code.RateLimitStatus.allowedWarning =>
+          PlanStatus.allowedWithWarning,
+        claude_code.RateLimitStatus.rejected => PlanStatus.rejected,
+        claude_code.RateLimitStatus.unknown => PlanStatus.unknown,
       };
 
   /// [usage] as is_model_vocabulary's, with [window] when it names none.
-  static ModelUsage? _usage(runner.RunUsage? usage, int? window) =>
+  static ModelUsage? _usage(claude_code.RunUsage? usage, int? window) =>
       switch (usage) {
         null => null,
-        runner.RunUsage(
+        claude_code.RunUsage(
           :final input,
           :final cacheRead,
           :final output,
@@ -492,9 +494,9 @@ final class ClaudeCodeDriver {
   /// the ones it holds, its reply among them, and go on with one message of
   /// the person's text. Sessions past their lifetime, or that exited, are
   /// ended on the way.
-  (runner.AnsweredClaude, List<runner.TextBlock>)? _continuable(
+  (claude_code.AnsweredClaude, List<claude_code.TextBlock>)? _continuable(
     _KeepKey key,
-    List<runner.ClaudeMessage> messages,
+    List<claude_code.ClaudeMessage> messages,
   ) {
     final now = _clock();
     for (final session in [..._idle]) {
@@ -512,16 +514,16 @@ final class ClaudeCodeDriver {
       if (session.key != key || messages.length != held.length + 1) continue;
       if (!_begins(messages, held)) continue;
       // Only the person's words: a tool result can't follow a whole answer.
-      if (messages.last case runner.UserMessage(:final blocks)
-          when !blocks.every((block) => block is runner.TextBlock)) {
+      if (messages.last case claude_code.UserMessage(:final blocks)
+          when !blocks.every((block) => block is claude_code.TextBlock)) {
         continue;
       }
       final said = switch (messages.last) {
-        runner.UserMessage(:final blocks) => [
+        claude_code.UserMessage(:final blocks) => [
           for (final block in blocks)
-            if (block case final runner.TextBlock text) text,
+            if (block case final claude_code.TextBlock text) text,
         ],
-        runner.AssistantMessage() => const <runner.TextBlock>[],
+        claude_code.AssistantMessage() => const <claude_code.TextBlock>[],
       };
       if (said.isEmpty) continue;
       _idle.remove(session);
@@ -533,7 +535,7 @@ final class ClaudeCodeDriver {
 
   /// Keeps [session] for its trajectory's next step, ending the least
   /// recently used beyond [_liveSessions].
-  void _keepSession(_Kept<runner.AnsweredClaude> session) {
+  void _keepSession(_Kept<claude_code.AnsweredClaude> session) {
     _idle.add(session);
     session.expireAfter(_sessionLifetime, () {
       if (_idle.remove(session)) {
@@ -549,7 +551,7 @@ final class ClaudeCodeDriver {
 
   /// The waiting spare for [key] if it can still be used, taking it from
   /// the waiting ones; null when there is none to use.
-  runner.WaitingClaude? _takeSpare(_KeepKey key) {
+  claude_code.WaitingClaude? _takeSpare(_KeepKey key) {
     final spare = _waiting.remove(key);
     if (spare == null) return null;
     final stale = !_clock().isBefore(spare.claude.started.add(_spareLifetime));
@@ -566,8 +568,8 @@ final class ClaudeCodeDriver {
 
   /// Whether [messages] begins with exactly [held].
   static bool _begins(
-    List<runner.ClaudeMessage> messages,
-    List<runner.ClaudeMessage> held,
+    List<claude_code.ClaudeMessage> messages,
+    List<claude_code.ClaudeMessage> held,
   ) {
     if (messages.length < held.length) return false;
     for (var i = 0; i < held.length; i++) {
@@ -580,12 +582,12 @@ final class ClaudeCodeDriver {
   /// replaces and the least recently used beyond [_spares].
   Future<void> _keepSpare(_KeepKey key) async {
     final (signIn, setup) = key;
-    final runner.WaitingClaude claude;
-    switch (await runner.WaitingClaude.start(setup, _launcher)) {
-      case runner.Started(claude: final started):
+    final claude_code.WaitingClaude claude;
+    switch (await claude_code.WaitingClaude.start(setup, _launcher)) {
+      case claude_code.Started(claude: final started):
         claude = started;
-      case runner.NotStarted(:final why) ||
-          runner.NotStartedFolderLeft(:final why):
+      case claude_code.NotStarted(:final why) ||
+          claude_code.NotStartedFolderLeft(:final why):
         _log('$signIn ${setup.model}: no spare: $why');
         return;
     }
@@ -622,7 +624,7 @@ final class ClaudeCodeDriver {
   /// Ends [kept], which no call has taken, and logs why and how long it
   /// waited.
   Future<void> _endKept(
-    _Kept<runner.HeldClaude> kept,
+    _Kept<claude_code.HeldClaude> kept,
     _KeptAs keptAs,
     _KeptEnded why,
   ) {
@@ -639,13 +641,13 @@ final class ClaudeCodeDriver {
 }
 
 /// Which spares and sessions a call can use: they share its sign-in and
-/// the runner's setup (secret, model, system prompt and tools), all fixed
-/// when `claude` starts.
-typedef _KeepKey = (ModelSignInName, runner.ClaudeCodeSetup);
+/// claude_code_as_model's setup (secret, model, system prompt and tools), all
+/// fixed when `claude` starts.
+typedef _KeepKey = (ModelSignInName, claude_code.ClaudeCodeSetup);
 
 /// A `claude` the driver keeps for a later call: a spare or a live
 /// session, since when it has waited, and its lifetime's timer.
-final class _Kept<C extends runner.HeldClaude> {
+final class _Kept<C extends claude_code.HeldClaude> {
   _Kept(this.claude, this.key, this.since);
 
   final C claude;
@@ -690,10 +692,10 @@ enum _KeptEnded {
 /// Each level Claude Code's `--effort` takes. `ultra` is sent as `max`, the
 /// most Claude Code takes; a level missing here is refused.
 final _claudeCodeEfforts = {
-  Effort.low: runner.ClaudeCodeEffort.low,
-  Effort.medium: runner.ClaudeCodeEffort.medium,
-  Effort.high: runner.ClaudeCodeEffort.high,
-  Effort.xhigh: runner.ClaudeCodeEffort.xhigh,
-  Effort.max: runner.ClaudeCodeEffort.max,
-  Effort.ultra: runner.ClaudeCodeEffort.max,
+  Effort.low: claude_code.ClaudeCodeEffort.low,
+  Effort.medium: claude_code.ClaudeCodeEffort.medium,
+  Effort.high: claude_code.ClaudeCodeEffort.high,
+  Effort.xhigh: claude_code.ClaudeCodeEffort.xhigh,
+  Effort.max: claude_code.ClaudeCodeEffort.max,
+  Effort.ultra: claude_code.ClaudeCodeEffort.max,
 };

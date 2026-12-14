@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:claude_code_runner/claude_code_runner.dart';
+import 'package:claude_code_as_model/claude_code_as_model.dart';
 import 'package:is_claude_code_driver/is_claude_code_driver.dart';
 import 'package:test/test.dart';
 

@@ -8,4 +8,4 @@ The probe program for the experiments that test this driver. The package is neve
 
 `lib/probe_switches.dart` reads the on/off switches: STEP, STATUS, PERM, NOSEARCH and BIG, each on when set to 1.
 
-The probes for experiments on Claude Code itself (the stand-in API, request capture, scenario replay and the rest) are in [claude_code_runner's experiments/probes](https://github.com/enspyrco/claude_code_runner/tree/main/experiments/probes).
+The probes for experiments on Claude Code itself (the stand-in API, request capture, scenario replay and the rest) are in [claude_code_as_model's experiments/probes](https://github.com/enspyrco/claude_code_as_model/tree/main/experiments/probes).

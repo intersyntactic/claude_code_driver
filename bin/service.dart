@@ -32,7 +32,7 @@ library;
 import 'dart:async';
 import 'dart:io';
 
-import 'package:claude_code_runner/claude_code_runner.dart';
+import 'package:claude_code_as_model/claude_code_as_model.dart';
 import 'package:is_airlock_api/is_airlock_api.dart' show UnitRun;
 import 'package:is_claude_code_driver/is_claude_code_driver.dart';
 import 'package:is_driver_unit_take_loop/is_driver_unit_take_loop.dart'
@@ -82,8 +82,8 @@ Future<void> main() async {
   final version =
       await ClaudeCodeVersion.of(claude) ??
       _fail('$claude --version did not answer with a version');
-  if (ClaudeCodeFlags.forVersion(version) != ClaudeCodeFlags.everyFlag) {
-    _fail('claude $version is older than 2.1.311');
+  if (!version.supported) {
+    _fail('claude $version is older than ${ClaudeCodeVersion.oldestSupported}');
   }
   final spares = _count(env, 'CLAUDE_CODE_DRIVER_SPARES');
   final liveSessions = _count(env, 'CLAUDE_CODE_DRIVER_LIVE_SESSIONS');

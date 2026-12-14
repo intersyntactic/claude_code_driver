@@ -2,8 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:checked_json/checked_json.dart';
-import 'package:claude_code_runner/claude_code_runner.dart'
-    show ClaudeCodeFlags, ClaudeCodeLauncher, ClaudeModel;
+import 'package:claude_code_as_model/claude_code_as_model.dart'
+    show ClaudeCodeLauncher, ClaudeModel;
 import 'package:is_claude_code_driver/is_claude_code_driver.dart';
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
 import 'package:is_model_vocabulary/is_model_vocabulary.dart';
@@ -191,18 +191,21 @@ void main() {
       ]),
     );
     // The fake acknowledges each appended message as it reads it; the
-    // driver's MCP check comes first.
+    // driver's initialize and MCP check come first.
     expect(
       [
         for (final m in fake.read)
           switch (m) {
-            {'type': 'control_request'} => 'status',
-            {'type': 'control_response'} => 'tools',
+            {
+              'type': 'control_request',
+              'request': {'subtype': final String subtype},
+            } =>
+              subtype,
             {'type': final String type} => type,
             _ => '?',
           },
       ],
-      ['tools', 'status', 'user', 'assistant', 'user'],
+      ['initialize', 'mcp_status', 'user', 'assistant', 'user'],
     );
   });
 
@@ -385,25 +388,26 @@ void main() {
       ),
       request: withTools(const [UserSaid('hi')]),
     );
-    final answer = fake.read.firstWhere((m) => m['type'] == 'control_response');
-    expect(answer['response'], {
-      'subtype': 'success',
-      'request_id': 'fake-1',
-      'response': {
-        'mcp_response': {
-          'jsonrpc': '2.0',
-          'id': 1,
-          'result': {
+    final initialize = fake.read.first;
+    expect(initialize['type'], 'control_request');
+    expect(initialize['request'], {
+      'subtype': 'initialize',
+      'sdkMcpServers': ['tools'],
+      'sdkMcpServerManifests': {
+        'tools': {
+          'initializeResult': {
+            'protocolVersion': '2025-11-25',
+            'capabilities': {'tools': <String, Object?>{}},
+            'serverInfo': {'name': 'tools', 'version': '1'},
+          },
+          'toolsListResult': {
             'tools': [fetch.toJson().asUncheckedMap()],
           },
         },
       },
     });
     final args = fake.noted('args').split('\x00');
-    expect(
-      args[args.indexOf('--mcp-config') + 1],
-      '{"mcpServers":{"tools":{"type":"sdk","name":"tools"}}}',
-    );
+    expect(args, isNot(contains('--mcp-config')));
     expect(args[args.indexOf('--permission-prompt-tool') + 1], 'stdio');
   });
 
@@ -452,7 +456,7 @@ void main() {
       const ModelUsage(input: 7, cacheRead: 300, output: 25, cacheCreation: 40),
     );
     // Claude Code's rate limits come on the line after the message; the
-    // runner waits for them before settling the proposal.
+    // claude_code_as_model waits for them before settling the proposal.
     expect(proposal.planUsage?.status, PlanStatus.allowed);
     expect(log, isEmpty, reason: 'a proposal is a claude killed as it must be');
   });
@@ -475,7 +479,7 @@ void main() {
     );
     expect(
       stopped(outcome),
-      contains('claude code went on without the runner\'s permission'),
+      contains('claude code went on without the package\'s permission'),
     );
   });
 
@@ -811,7 +815,6 @@ void main() {
       args,
       ClaudeCodeLauncher.arguments(
         ClaudeModel.parse(haiku.value)!,
-        ClaudeCodeFlags.everyFlag,
         systemPromptFile: File('$scratch/system-prompt'),
       ),
     );
@@ -1134,8 +1137,8 @@ void main() {
     expect(stopped(outcome), 'claude: API Error: 529 Overloaded');
   });
 
-  test('nothing runs, and no alarm is logged, when a call fails while '
-      'messages are appended', () async {
+  test('stops partway, with an alarm, when a call fails while messages '
+      'are appended: claude code asked the model about one', () async {
     final log = <String>[];
     final outcome = await ask(
       fake.script(
@@ -1152,8 +1155,11 @@ void main() {
       ]),
       log: log,
     );
-    expect(nothingRan(outcome), 'claude: API Error: 529 Overloaded');
-    expect(log.where((line) => line.contains('ALARM')), isEmpty);
+    expect(
+      stopped(outcome),
+      'claude code asked the model before every message was written',
+    );
+    expect(log.first, contains('ALARM: claude code asked the model before'));
   });
 
   test('stops partway, with an alarm, when claude asks the model about a '

@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:checked_json/checked_json.dart';
 import 'package:claude_code_driver_probes/probe_switches.dart';
-import 'package:claude_code_runner/claude_code_runner.dart'
+import 'package:claude_code_as_model/claude_code_as_model.dart'
     show ClaudeCodeSetupToken;
 import 'package:is_claude_code_driver/is_claude_code_driver.dart';
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';

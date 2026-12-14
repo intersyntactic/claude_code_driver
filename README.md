@@ -7,7 +7,7 @@ outcome back. Agent loops hold no model credential and have no network;
 they propose a call, the airlock decides it, and this driver is the only
 piece that reaches Anthropic.
 
-Running Claude Code is done by [claude_code_runner](https://github.com/enspyrco/claude_code_runner): the flags and environment below, the stream-json protocol, planting turns one at a time, and the checks that what ran is what was asked. That package depends on nothing of intersyntactic's and adds no text of its own. This driver adds what is intersyntactic's: taking the airlock's allowed calls from the logbook and writing their outcomes, the call's turns, the paragraph after the system prompt, and which `claude`s to keep warm. It checks again that `claude` offered only the tools asked for, so a change in the runner can't open one without the driver noticing.
+Running Claude Code is done by [claude_code_as_model](https://github.com/enspyrco/claude_code_as_model): the flags and environment below, the stream-json protocol, planting turns one at a time, and the checks that what ran is what was asked. That package depends on nothing of intersyntactic's and adds no text of its own. This driver adds what is intersyntactic's: taking the airlock's allowed calls from the logbook and writing their outcomes, the call's turns, the paragraph after the system prompt, and which `claude`s to keep warm. It checks again that `claude` offered only the tools asked for, so a change in that package can't open one without the driver noticing.
 
 It is named for what it runs: the Claude Code agent, with its own tools,
 config dir and a seat licensed to one person. A call by API key would be a
@@ -15,8 +15,8 @@ driver of its own.
 
 Much of what follows rests on how Claude Code was seen to behave. The
 experiments on Claude Code itself, each with its probe, its raw output and
-how sure it is, are in claude_code_runner's
-[experiments/experimental-results.md](https://github.com/enspyrco/claude_code_runner/blob/main/experiments/experimental-results.md).
+how sure it is, are in claude_code_as_model's
+[experiments/experimental-results.md](https://github.com/enspyrco/claude_code_as_model/blob/main/experiments/experimental-results.md).
 The few that test this driver are in
 [experiments/experimental-results.md](https://github.com/intersyntactic/claude_code_driver/blob/main/experiments/experimental-results.md)
 here.
@@ -42,8 +42,11 @@ Built-in tools are kept off by walls that each hold on their own:
    `system`/`ui_invalidate` notice before `init`.)
 
 The call's tools are offered through one MCP server, `tools`, of the SDK
-kind: Claude Code asks for its tools over its own stdout, and the driver
-answers on its stdin, so no other program runs. `--safe-mode` drops every
+kind, declared in the `initialize` control request that is the first line
+`claude` reads. That request carries the server's handshake and its list of
+tools, so Claude Code 2.1.332 connects without asking anything; 2.1.311
+asks over its own stdout and the driver answers on its stdin. Either way no
+other program runs. `--safe-mode` drops every
 MCP server from a file, but keeps this one. Three more walls stand
 between an offered tool and anything running:
 
@@ -77,11 +80,10 @@ does not ask for. `ENABLE_TOOL_SEARCH=false` stops Claude Code sending the
 model a placeholder tool, `DeferredToolPlaceholder`, that init does not
 list.
 
-The full command, from claude_code_runner's `ClaudeCodeLauncher.arguments`:
+The full command, from claude_code_as_model's `ClaudeCodeLauncher.arguments`:
 
 ```
 claude -p --tools "" --restricted --safe-mode --strict-mcp-config \
-  --mcp-config '{"mcpServers":{"tools":{"type":"sdk","name":"tools"}}}' \
   --permission-prompt-tool stdio \
   --setting-sources "" --disable-slash-commands --no-session-persistence \
   --input-format stream-json --output-format stream-json --verbose \
@@ -195,8 +197,8 @@ sends the same `--effort` (an `ultra` grant and a `max` grant share one).
   error, and the real result written after it is dropped. A transcript
   that ends on a user turn is given an assistant turn, "No response
   requested.", that nobody said.
-- **The contract test**, in claude_code_runner
-  ([test/claude_code_contract_test.dart](https://github.com/enspyrco/claude_code_runner/blob/main/test/claude_code_contract_test.dart)),
+- **The contract test**, in claude_code_as_model
+  ([test/claude_code_contract_test.dart](https://github.com/enspyrco/claude_code_as_model/blob/main/test/claude_code_contract_test.dart)),
   runs the installed `claude` against a stand-in Messages API, and checks
   what reaches it: the turns, roles and blocks, a long conversation whole
   and in order, the tool calls and results as real blocks, the tools
@@ -205,11 +207,12 @@ sends the same `--effort` (an `ultra` grant and a `max` grant share one).
   `shouldQuery` is not documented by Anthropic; this test is what notices
   when a version changes it. Every run
   checks it too: any sign the model was asked before the last message is
-  written (a model message starting, or an assistant message that is not
-  Claude Code's own API-failure message) kills `claude`, stops the call
-  partway and logs an alarm, since the model was asked about a request the
-  airlock did not decide. Claude Code raises some API failures before
-  sending anything, so its failure message alone is `NothingRan`.
+  written (a model message starting, any assistant message, or an API
+  failure) kills `claude`, stops the call partway and logs an alarm, since
+  the model was asked about a request the airlock did not decide. An API
+  failure counts because an appended message sends no request, so a failure
+  then means Claude Code asked the model anyway (claude_code_as_model's
+  experiment 45).
 - **Nothing trimmed or re-encoded.** A test hands the driver whitespace at
   both ends, CRLF, a BOM, a NUL and non-ASCII, and checks that what
   `claude` reads equals each string.

@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:claude_code_runner/claude_code_runner.dart' as runner;
+import 'package:claude_code_as_model/claude_code_as_model.dart' as claude_code;
 import 'package:is_claude_code_driver/src/claude_messages.dart';
 import 'package:is_model_vocabulary/is_model_vocabulary.dart';
 import 'package:test/test.dart';
@@ -23,7 +23,7 @@ void main() {
     AgentCalledTools(text: '', calls: [called('toolu_b')]),
     answered('toolu_b'),
   ];
-  List<Object?> types(runner.ClaudeMessage message) => [
+  List<Object?> types(claude_code.ClaudeMessage message) => [
     for (final block in message.content)
       if (block case {'type': final String type}) type,
   ];
