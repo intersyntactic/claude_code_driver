@@ -2,9 +2,9 @@
 
 These are the experiments that test claude_code_driver itself rather than Claude Code. Each entry gives the question, how it was tested, the result, what changed in the driver, where the evidence is, and how sure we are.
 
-The experiments on how Claude Code (`claude -p`) behaves are in [claude_code_runner's experiments](https://github.com/enspyrco/claude_code_runner/tree/main/experiments), because claude_code_runner is the package that runs Claude Code now. They were run while building this driver, so many of them end with a "Driver:" line linking the change they led to here.
+The experiments on how Claude Code (`claude -p`) behaves are in [claude_code_as_model's experiments](https://github.com/enspyrco/claude_code_as_model/tree/main/experiments), because claude_code_as_model is the package that runs Claude Code now. They were run while building this driver, so many of them end with a "Driver:" line linking the change they led to here.
 
-**Numbering is shared with claude_code_runner.** Its log holds experiments 1–6, 8–30, 32–34 and 37–45; this one holds 7, 31, 35, 36 and 46. Numbers are never reused, because commits and PRs cite them. A new experiment takes the next number after the highest in either log.
+**Numbering is shared with claude_code_as_model.** Its log holds experiments 1–6, 8–30, 32–34, 37–45 and 47–49; this one holds 7, 31, 35, 36 and 46. Numbers are never reused, because commits and PRs cite them. A new experiment takes the next number after the highest in either log.
 
 An experiment whose code or raw output survived has a folder here, with a README and a `raw/` folder holding what was actually recorded. The one probe program left here is in [`probes/`](probes/).
 
@@ -16,7 +16,7 @@ An experiment whose code or raw output survived has a folder here, with a README
 
 ## Adding an experiment
 
-Put an experiment here only if it tests the driver. One on Claude Code's behaviour goes in claude_code_runner's log.
+Put an experiment here only if it tests the driver. One on Claude Code's behaviour goes in claude_code_as_model's log.
 
 1. Make a folder named for what the experiment tests.
 2. Put a README in it, with the question, the method, the driver and Claude Code versions, the result, and what changed in the driver.

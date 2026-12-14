@@ -9,14 +9,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.6.0"
-  claude_code_runner:
+  claude_code_as_model:
     dependency: "direct main"
     description:
-      name: claude_code_runner
-      sha256: c537097eb7a61d679bbcf09396bc22050762b0615e46bbf9cca7d2be50c3d704
+      name: claude_code_as_model
+      sha256: "9ae40848c1560d507142ae194334680bf92c84d0583cdc56d8e583a12d2ba396"
       url: "https://pub.dev"
     source: hosted
-    version: "0.3.1"
+    version: "0.1.0"
   ffi:
     dependency: transitive
     description:
@@ -39,7 +39,7 @@ packages:
       path: "../.."
       relative: true
     source: path
-    version: "0.16.0"
+    version: "0.17.0"
   is_content_id:
     dependency: transitive
     description:

@@ -1,17 +1,19 @@
-import 'package:claude_code_runner/claude_code_runner.dart' as runner;
+import 'package:claude_code_as_model/claude_code_as_model.dart' as claude_code;
 import 'package:is_model_vocabulary/is_model_vocabulary.dart';
 
 /// Why a request offering tools by name alone is refused: this driver
 /// offers every tool in full, so it has no way to hold one back.
 const namedToolsRefused = 'this driver offers no tool by name alone';
 
-/// [tool] as the runner offers it, or a [FormatException] when its name is
-/// longer than Claude Code can offer.
-runner.OfferedTool offeredToolOf(OfferedTool tool) => runner.OfferedTool(
+/// [tool] as claude_code_as_model offers it, or a [FormatException] when its
+/// name is longer than Claude Code can offer.
+claude_code.OfferedTool offeredToolOf(
+  OfferedTool tool,
+) => claude_code.OfferedTool(
   name:
-      runner.ToolName.parse(tool.name.value) ??
+      claude_code.ToolName.parse(tool.name.value) ??
       (throw FormatException(
-        'tool ${tool.name} is longer than the ${runner.longestToolName} '
+        'tool ${tool.name} is longer than the ${claude_code.longestToolName} '
         'characters Claude Code can offer',
       )),
   description: tool.description,
@@ -32,18 +34,18 @@ runner.OfferedTool offeredToolOf(OfferedTool tool) => runner.OfferedTool(
 /// is refused too: this driver never makes one, so it would be another
 /// provider's, which the model here can't read. So is a call to a tool
 /// whose name Claude Code could not have offered.
-List<runner.ClaudeMessage> messagesOf(List<ModelTurn> turns) {
+List<claude_code.ClaudeMessage> messagesOf(List<ModelTurn> turns) {
   if (turns.isEmpty) throw const FormatException('no turns');
-  final messages = <runner.ClaudeMessage>[];
-  var said = <runner.UserBlock>[];
-  var agent = <runner.AssistantBlock>[];
+  final messages = <claude_code.ClaudeMessage>[];
+  var said = <claude_code.UserBlock>[];
+  var agent = <claude_code.AssistantBlock>[];
   void endSaid() {
     if (said.isEmpty) return;
     messages.add(
-      runner.UserMessage([
+      claude_code.UserMessage([
         ...said,
-        if (said.last is runner.ToolResultBlock)
-          const runner.TextBlock(endOfToolResultsLine),
+        if (said.last is claude_code.ToolResultBlock)
+          const claude_code.TextBlock(endOfToolResultsLine),
       ]),
     );
     said = [];
@@ -51,16 +53,16 @@ List<runner.ClaudeMessage> messagesOf(List<ModelTurn> turns) {
 
   void endAgent() {
     if (agent.isEmpty) return;
-    messages.add(runner.AssistantMessage(agent));
+    messages.add(claude_code.AssistantMessage(agent));
     agent = [];
   }
 
-  void addSaid(runner.UserBlock block) {
+  void addSaid(claude_code.UserBlock block) {
     endAgent();
     said.add(block);
   }
 
-  void addAgent(runner.AssistantBlock block) {
+  void addAgent(claude_code.AssistantBlock block) {
     endSaid();
     agent.add(block);
   }
@@ -78,7 +80,7 @@ List<runner.ClaudeMessage> messagesOf(List<ModelTurn> turns) {
             '$calledAt is answered',
           );
         }
-        addSaid(runner.TextBlock(text));
+        addSaid(claude_code.TextBlock(text));
       case ToolAnswered(:final callId, :final result):
         if (!waiting.remove(callId)) {
           throw FormatException(
@@ -86,7 +88,7 @@ List<runner.ClaudeMessage> messagesOf(List<ModelTurn> turns) {
           );
         }
         addSaid(
-          runner.ToolResultBlock(
+          claude_code.ToolResultBlock(
             toolUseId: _callId(callId, i),
             text: toolResultText(result),
             isError: result is! ToolRan,
@@ -99,23 +101,23 @@ List<runner.ClaudeMessage> messagesOf(List<ModelTurn> turns) {
         );
       case AgentSaid(:final text):
         if (text.isEmpty) throw FormatException('turn $i says nothing');
-        addAgent(runner.TextBlock(text));
+        addAgent(claude_code.TextBlock(text));
       case AgentCalledTools(:final text, :final calls, :final continuation):
         if (continuation != null) {
           throw FormatException(
             'turn $i carries a continuation this driver did not make',
           );
         }
-        if (text.isNotEmpty) addAgent(runner.TextBlock(text));
+        if (text.isNotEmpty) addAgent(claude_code.TextBlock(text));
         for (final call in calls) {
           if (!waiting.add(call.id)) {
             throw FormatException('turn $i calls ${call.id} twice');
           }
           addAgent(
-            runner.ToolUseBlock(
+            claude_code.ToolUseBlock(
               id: _callId(call.id, i),
               name:
-                  runner.ToolName.parse(call.name.asSent) ??
+                  claude_code.ToolName.parse(call.name.asSent) ??
                   (throw FormatException(
                     'turn $i calls ${call.name.asSent}, which Claude Code '
                     'could not have offered',
@@ -144,10 +146,10 @@ List<runner.ClaudeMessage> messagesOf(List<ModelTurn> turns) {
   return messages;
 }
 
-/// [id] as the runner's call id. Both keep the same rule, so this fails
-/// only if one of them changes it.
-runner.ToolCallId _callId(ToolCallId id, int turn) =>
-    runner.ToolCallId.parse(id.value) ??
+/// [id] as claude_code_as_model's call id. Both keep the same rule, so this
+/// fails only if one of them changes it.
+claude_code.ToolCallId _callId(ToolCallId id, int turn) =>
+    claude_code.ToolCallId.parse(id.value) ??
     (throw FormatException('turn $turn: call id $id is unreadable'));
 
 /// The text block after a message's last tool result. Claude Code follows

@@ -7,8 +7,6 @@ name: test
 #
 # Linux is where the driver runs; macOS is where it is developed. The
 # socket's caller check reads the peer differently on each.
-#
-# The runners have no Claude Code, so the contract test skips itself.
 
 on:
   push:

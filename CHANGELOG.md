@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.18.0
+
+- **Breaking:** on `claude_code_as_model` ^0.1.0, which is `claude_code_runner` renamed; that package is discontinued. `loadSignIns` returns, and `ClaudeCodeDriver.start` takes, its `ClaudeCodeSignIn`.
+- The tools' MCP server is declared in the `initialize` control request, the first line `claude` reads, with its handshake and its tool list, and no longer with `--mcp-config`. Claude Code 2.1.332 connects without asking anything; 2.1.311 asks over MCP as before. The `mcp_status` check that `claude` offers exactly the call's tools still runs before any message.
+- An API failure that Claude Code prints while earlier messages are appended stops partway again, with the `asked the model before every message was written` alarm, where 0.16.0 made it `NothingRan`. That release rested on Claude Code raising some failures before sending anything; claude_code_as_model's experiment 45 found an appended message sends no request, so a failure then means the model was asked.
+- The service names the oldest supported Claude Code from `ClaudeCodeVersion.oldestSupported` when it refuses an older one.
+
 ## 0.17.0
 
 - A reply now carries the seat's plan usage (`ModelReply.planUsage`) from Claude Code's last `rate_limit_event` in the run, on a proposal of tools as well as an answer. The plan's status maps as `allowed`, `allowed_warning` → `allowedWithWarning`, `rejected`, and anything else → `unknown`. The five-hour and seven-day windows become windows of the general limit, 300 and 10080 minutes long, with Claude Code's `utilization` (a fraction, 1 is the whole window) as `used`, and their reset time and status. A window with no utilisation is left out. When no event came, or one with neither a status nor a window, `planUsage` is null: no report, not unlimited.

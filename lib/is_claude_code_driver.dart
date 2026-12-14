@@ -1,4 +1,4 @@
-/// Asks the model through claude_code_runner under a Claude Code seat, with
+/// Asks the model through claude_code_as_model under a Claude Code seat, with
 /// every built-in tool switched off, for each model call the airlock allows
 /// the claude-code-driver in the logbook. Holds each seat's token, so no
 /// loop or logbook ever sees one.

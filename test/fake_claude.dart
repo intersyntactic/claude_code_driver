@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:claude_code_runner/claude_code_runner.dart'
+import 'package:claude_code_as_model/claude_code_as_model.dart'
     show ClaudeCodeSetupToken;
 import 'package:is_claude_code_driver/is_claude_code_driver.dart';
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
@@ -154,10 +154,10 @@ final class FakeClaude {
 
   Future<void> delete() => dir.delete(recursive: true);
 
-  /// The shell both stand-ins begin with: like Claude Code, it asks the
-  /// driver's MCP server for its tools at once, and defines `control`,
-  /// which answers a line of stdin that is not the message the model
-  /// answers and says whether it did: `mcp_status` with [mcpTools], an
+  /// The shell both stand-ins begin with: it defines `control`, which
+  /// answers a line of stdin that is not the message the model answers and
+  /// says whether it did: `initialize` as a Claude Code that took the
+  /// manifest of the driver's MCP server, `mcp_status` with [mcpTools], an
   /// appended user message with init (listing [initTools]) the first time
   /// and an acknowledgement ([onAppend] in its place when given, as a
   /// Claude Code that asked the model anyway), and anything else of the
@@ -171,10 +171,13 @@ final class FakeClaude {
       for (final name in mcpTools) {'name': name},
     ]);
     return '''
-printf '%s\\n' '{"type":"control_request","request_id":"fake-1","request":{"subtype":"mcp_message","server_name":"tools","message":{"method":"tools/list","jsonrpc":"2.0","id":1}}}'
 inited=
 control() {
   case "\$1" in
+    *'"subtype":"initialize"'*)
+      id=\$(printf '%s' "\$1" | sed 's/.*"request_id":"\\([^"]*\\)".*/\\1/')
+      printf '%s%s%s\\n' '{"type":"control_response","response":{"subtype":"success","request_id":"' "\$id" '","response":{"sdk_mcp_manifests_parked":{"tools":"parked"}}}}'
+      return 0;;
     *'"subtype":"mcp_status"'*)
       id=\$(printf '%s' "\$1" | sed 's/.*"request_id":"\\([^"]*\\)".*/\\1/')
       printf '%s%s%s\\n' '{"type":"control_response","response":{"subtype":"success","request_id":"' "\$id" '","response":{"mcpServers":[{"name":"tools","status":"connected","tools":$status}]}}}'
