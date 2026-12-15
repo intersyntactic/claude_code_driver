@@ -90,8 +90,8 @@ void main() {
       ]),
     );
     expect(
-      File('${fake.notes.path}/system-prompt').readAsBytesSync(),
-      utf8.encode('$systemPrompt\n\n${ClaudeCodeDriver.aboutClaudeCode}'),
+      fake.systemPrompt,
+      '$systemPrompt\n\n${ClaudeCodeDriver.aboutClaudeCode}',
     );
     expect(
       [for (final t in fake.sentTurns) utf8.encode(t)],
@@ -392,6 +392,7 @@ void main() {
     expect(initialize['type'], 'control_request');
     expect(initialize['request'], {
       'subtype': 'initialize',
+      'systemPrompt': ['You are Cam.\n\n${ClaudeCodeDriver.aboutClaudeCode}'],
       'sdkMcpServers': ['tools'],
       'sdkMcpServerManifests': {
         'tools': {
@@ -811,13 +812,7 @@ void main() {
 
     final scratch = fake.noted('scratch').trim();
     final args = fake.noted('args').split('\x00')..removeLast();
-    expect(
-      args,
-      ClaudeCodeLauncher.arguments(
-        ClaudeModel.parse(haiku.value)!,
-        systemPromptFile: File('$scratch/system-prompt'),
-      ),
-    );
+    expect(args, ClaudeCodeLauncher.arguments(ClaudeModel.parse(haiku.value)!));
     expect(args.sublist(0, 4), ['-p', '--tools', '', '--restricted']);
     expect(args[args.indexOf('--input-format') + 1], 'stream-json');
     for (final flag in [
@@ -829,6 +824,7 @@ void main() {
       expect(args, contains(flag));
     }
     expect(args, isNot(contains('--bare')));
+    expect(args, isNot(contains('--system-prompt-file')));
     expect(args, isNot(contains('--resume')));
     expect(args[args.indexOf('--setting-sources') + 1], '');
     expect(args[args.indexOf('--model') + 1], 'claude-haiku-5-5');
@@ -836,7 +832,7 @@ void main() {
 
     expect(fake.sentTurns, [content]);
     expect(
-      fake.noted('system-prompt'),
+      fake.systemPrompt,
       'You are Cam.\n\n${ClaudeCodeDriver.aboutClaudeCode}',
     );
 

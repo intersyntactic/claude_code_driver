@@ -479,7 +479,7 @@ void main() {
       expect((outcome as Ran<ModelReply>).output.text, 'Hello');
       expect(fake.sentTurns, ['Hi']);
       expect(
-        fake.noted('system-prompt'),
+        fake.systemPrompt,
         'You are Cam.\n\n${ClaudeCodeDriver.aboutClaudeCode}',
       );
       expect(fake.noted('args'), isNot(contains('--effort')));

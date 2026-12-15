@@ -87,7 +87,7 @@ claude -p --tools "" --restricted --safe-mode --strict-mcp-config \
   --permission-prompt-tool stdio \
   --setting-sources "" --disable-slash-commands --no-session-persistence \
   --input-format stream-json --output-format stream-json --verbose \
-  --include-partial-messages --model <model> --system-prompt-file <file>
+  --include-partial-messages --model <model>
 ```
 
 What the airlock approves is the seat and model it grants, and the system
@@ -138,8 +138,8 @@ sends the same `--effort` (an `ultra` grant and a `max` grant share one).
 - **Nothing of the driver's own environment** but `PATH`. The seat's token
   goes in as `CLAUDE_CODE_OAUTH_TOKEN`, readable only by the driver's user.
 - **The approved bytes, verbatim, then one fixed paragraph.**
-  `systemPrompt` goes to `--system-prompt-file` as the UTF-8 encoding of
-  the string, followed by a blank line and this paragraph, which only a
+  `systemPrompt` goes to Claude Code in the `initialize` control request,
+  never to disk, followed by a blank line and this paragraph, which only a
   call carried by Claude Code needs:
 
   > This call is carried by Claude Code, run with all of its own tools

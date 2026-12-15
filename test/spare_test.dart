@@ -22,9 +22,12 @@ void main() {
     expect((outcome as Ran<ModelReply>).output.text, 'ok');
   }
 
-  /// The one spare waiting once it has started.
-  Future<({String pid, String scratch, String systemPrompt})> spare() async {
-    await fake.until(() => fake.waiting.length == 1);
+  /// The one spare waiting once it has started and read its `initialize`.
+  Future<({String pid, String scratch, String? systemPrompt})> spare() async {
+    await fake.until(
+      () =>
+          fake.waiting.length == 1 && fake.waiting.single.systemPrompt != null,
+    );
     return fake.waiting.single;
   }
 
@@ -100,7 +103,10 @@ void main() {
     await expectAnswered(systemPrompt: 'You are Bo.');
     final reader = fake.starts.firstWhere((s) => s.pid == fake.reads.last);
     expect(reader.pid, isNot(forCam.pid));
-    expect(reader.systemPrompt, 'You are Bo.');
+    expect(
+      reader.systemPrompt,
+      'You are Bo.\n\n${ClaudeCodeDriver.aboutClaudeCode}',
+    );
     await fake.until(() => fake.waiting.length == 2);
     expect(fake.waiting.map((s) => s.pid), contains(forCam.pid));
   });
@@ -115,7 +121,10 @@ void main() {
     await expectAnswered(systemPrompt: 'You are Bo.');
     await fake.until(() => !alive(forCam.pid));
     await fake.until(() => !Directory(forCam.scratch).existsSync());
-    expect((await spare()).systemPrompt, 'You are Bo.');
+    expect(
+      (await spare()).systemPrompt,
+      'You are Bo.\n\n${ClaudeCodeDriver.aboutClaudeCode}',
+    );
     expect(log, loggedEndedKept('spare', 'more were kept than allowed'));
   });
 
