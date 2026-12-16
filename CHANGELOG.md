@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.18.1
+## 0.19.0
 
-- On `claude_code_as_model` ^0.1.1: the system prompt, with the driver's paragraph after it, goes to Claude Code in the `initialize` control request, not in a file named by `--system-prompt-file`, so it never touches disk. The model's request is byte-identical on Claude Code 2.1.311 and 2.1.332 (claude_code_as_model's experiment 50).
+- **Breaking:** on `claude_code_as_model` ^0.2.0 (`ClaudeCodeSignIn`, which `loadSignIns` returns and `ClaudeCodeDriver.start` takes, comes from it). The system prompt, with the driver's paragraph after it, goes to Claude Code in the `initialize` control request, not in a file named by `--system-prompt-file`, so it never touches disk. The model's request is byte-identical on Claude Code 2.1.311 and 2.1.332 (claude_code_as_model's experiment 50).
 
 ## 0.18.0
 
