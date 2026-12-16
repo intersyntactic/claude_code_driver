@@ -4,7 +4,7 @@ These are the experiments that test claude_code_driver itself rather than Claude
 
 The experiments on how Claude Code (`claude -p`) behaves are in [claude_code_as_model's experiments](https://github.com/enspyrco/claude_code_as_model/tree/main/experiments), because claude_code_as_model is the package that runs Claude Code now. They were run while building this driver, so many of them end with a "Driver:" line linking the change they led to here.
 
-**Numbering is shared with claude_code_as_model.** Its log holds experiments 1–6, 8–30, 32–34, 37–45 and 47–49; this one holds 7, 31, 35, 36 and 46. Numbers are never reused, because commits and PRs cite them. A new experiment takes the next number after the highest in either log.
+**Numbering is shared with claude_code_as_model.** Its log holds experiments 1–6, 8–30, 32–34, 37–45 and 47–50; this one holds 7, 31, 35, 36 and 46. Numbers are never reused, because commits and PRs cite them. A new experiment takes the next number after the highest in either log.
 
 An experiment whose code or raw output survived has a folder here, with a README and a `raw/` folder holding what was actually recorded. The one probe program left here is in [`probes/`](probes/).
 

@@ -163,7 +163,7 @@ void main() {
     expect(jsonEncode(read.result), contains('Hello from the seat'));
     expect(fake.sentTurns, ['Hi']);
     expect(
-      fake.noted('system-prompt'),
+      fake.systemPrompt,
       'You are Cam.\n\n${ClaudeCodeDriver.aboutClaudeCode}',
     );
 

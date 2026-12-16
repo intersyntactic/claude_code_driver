@@ -175,6 +175,7 @@ inited=
 control() {
   case "\$1" in
     *'"subtype":"initialize"'*)
+      printf '%s\\n' "\$1" > ${notes.path}/initialize.\$\$
       id=\$(printf '%s' "\$1" | sed 's/.*"request_id":"\\([^"]*\\)".*/\\1/')
       printf '%s%s%s\\n' '{"type":"control_response","response":{"subtype":"success","request_id":"' "\$id" '","response":{"sdk_mcp_manifests_parked":{"tools":"parked"}}}}'
       return 0;;
@@ -222,15 +223,8 @@ for a in "\$@"; do printf '%s\\0' "\$a"; done > $r/args
 env > $r/env
 pwd > $r/cwd
 ls -A > $r/ls
-prev=
-for a in "\$@"; do
-  if [ "\$prev" = --system-prompt-file ]; then
-    cat "\$a" > $r/system-prompt
-    dirname "\$HOME" > $r/scratch
-    echo "start \$\$ \$(dirname "\$HOME") \$(cat "\$a")" >> $r/log
-  fi
-  prev="\$a"
-done
+dirname "\$HOME" > $r/scratch
+echo "start \$\$ \$(dirname "\$HOME")" >> $r/log
 ${_prelude(mcpTools, initTools ?? [for (final t in mcpTools) 'mcp__tools__$t'], onAppend: onAppend)}
 while IFS= read -r line; do
   printf '%s\\n' "\$line" >> $r/stdin
@@ -261,13 +255,7 @@ exit $exit
     final more = cutOff ? ',"stop_reason":"max_tokens"' : '';
     final script = File('${dir.path}/claude-session')
       ..writeAsStringSync('''#!/bin/sh
-prev=
-for a in "\$@"; do
-  if [ "\$prev" = --system-prompt-file ]; then
-    echo "start \$\$ \$(dirname "\$HOME") \$(cat "\$a")" >> $r/log
-  fi
-  prev="\$a"
-done
+echo "start \$\$ \$(dirname "\$HOME")" >> $r/log
 ${_prelude(const [], const [])}
 n=0
 while IFS= read -r line; do
@@ -361,12 +349,26 @@ done
   }
 
   /// Each `claude` started, in order: its process id, its folder, and the
-  /// system prompt it was given.
-  List<({String pid, String scratch, String systemPrompt})> get starts => [
+  /// system prompt its `initialize` gave it, null until it has read that.
+  List<({String pid, String scratch, String? systemPrompt})> get starts => [
     for (final line in _log)
-      if (line.split(' ') case ['start', final pid, final scratch, ...final p])
-        (pid: pid, scratch: scratch, systemPrompt: p.join(' ')),
+      if (line.split(' ') case ['start', final pid, final scratch])
+        (pid: pid, scratch: scratch, systemPrompt: systemPromptOf(pid)),
   ];
+
+  /// The system prompt in the `initialize` the `claude` [pid] read, or null
+  /// before it has read one.
+  String? systemPromptOf(String pid) {
+    final file = File('${notes.path}/initialize.$pid');
+    if (!file.existsSync()) return null;
+    return switch (jsonDecode(file.readAsStringSync())) {
+      {'request': {'systemPrompt': [final String prompt]}} => prompt,
+      final other => throw StateError('no system prompt in $other'),
+    };
+  }
+
+  /// The system prompt the one `claude` started was given.
+  String get systemPrompt => systemPromptOf(starts.single.pid)!;
 
   /// The process id of each `claude` that read its message, in order.
   List<String> get reads => [
@@ -375,7 +377,7 @@ done
   ];
 
   /// Each `claude` still running that has not read a message: the spares.
-  List<({String pid, String scratch, String systemPrompt})> get waiting => [
+  List<({String pid, String scratch, String? systemPrompt})> get waiting => [
     for (final s in starts)
       if (!reads.contains(s.pid) && alive(s.pid)) s,
   ];
