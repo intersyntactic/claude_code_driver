@@ -15,7 +15,7 @@ environment:
 
 dependencies:
   checked_json: ^0.7.5
-  claude_code_as_model: ^0.3.0
+  claude_code_as_model: ^0.3.1
   is_content_id: ^0.2.1
   is_driver_unit_take_loop: ^0.5.0
   is_driver_version_check: ^0.9.0

@@ -53,10 +53,10 @@ packages:
     dependency: "direct main"
     description:
       name: claude_code_as_model
-      sha256: "28874ac2d20dc47332430e7c883e7686591c77d3f42bb739723eb7a31e9c714f"
+      sha256: "0afdbfca9196ff5db54f59e9036d6a4c14c73528260daa5acbea2d01311ed934"
       url: "https://pub.dev"
     source: hosted
-    version: "0.3.0"
+    version: "0.3.1"
   cli_config:
     dependency: transitive
     description:

@@ -1320,12 +1320,15 @@ void main() {
 
     test('in a reply that calls tools, is kept the same way', () async {
       final outcome = await ask(
-        fake.script([
-          init([]),
-          ...proposing('see \u{FDD0}', [
-            ('toolu_1', 'mcp__tools__fetch_page', {'url': 'x\u{FDD0}'}),
-          ]),
-        ]),
+        fake.script(
+          [
+            init(['mcp__tools__fetch_page']),
+            ...proposing('see \u{FDD0}', [
+              ('toolu_1', 'mcp__tools__fetch_page', {'url': 'x\u{FDD0}'}),
+            ]),
+          ],
+          mcpTools: ['fetch_page'],
+        ),
         request: withTools(const [UserSaid('x')]),
       );
       expect(
