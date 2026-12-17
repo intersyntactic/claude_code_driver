@@ -65,14 +65,14 @@ final class ModelCallToTake {
     try {
       decided = FlightDirectorDecisionOnAction.readForDriver(
         entry.body,
-        _asClaudeCodeDriver,
+        claudeCodeDriver,
       );
     } on FormatException catch (e) {
       log('decision ${entry.id.hex}: unreadable: ${e.message}');
       return null;
     }
     return switch ((decided, entry.trajectory)) {
-      (NotForThisDriver() || NotForThisWearing(), _) => null,
+      (NotForThisDriver(), _) => null,
       (
         ForThisDriver(
           entry: FlightDirectorDecisionOnAction(:final proposed),
@@ -96,9 +96,6 @@ final class ModelCallToTake {
     };
   }
 }
-
-/// How this driver reads a decision: as a model driver every suit shares.
-final _asClaudeCodeDriver = DriverSharedBySuits.model(claudeCodeDriver);
 
 /// Reads the entry an id names, as [LogbookReader.get] does.
 typedef GetsEntry = Future<Got> Function(ObjectId entry);
