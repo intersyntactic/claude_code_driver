@@ -179,6 +179,33 @@ void main() {
     expect(log, loggedEndedKept('spare', 'it reached its lifetime'));
   });
 
+  test('a spare whose start throws is logged, and the next call is still '
+      'answered', () async {
+    var folders = 0;
+    final log = <String>[];
+    final driver = await fake.start(
+      claude,
+      spares: 1,
+      // The second folder is the spare's.
+      createCallFolder: () async {
+        if (++folders == 2) throw StateError('no folder for the spare');
+        return ClaudeCodeDriver.newFolderInSystemTemp();
+      },
+      log: log,
+    );
+    addTearDown(driver.close);
+    await expectAnswered();
+    await fake.until(() => log.any((line) => line.contains('no folder')));
+    await expectAnswered();
+    expect(
+      log,
+      contains(
+        'ALARM: $seat $haiku: keeping a spare failed: '
+        'Bad state: no folder for the spare',
+      ),
+    );
+  });
+
   test('a spare that exited is not used', () async {
     final log = <String>[];
     final driver = await fake.start(claude, spares: 1, log: log);

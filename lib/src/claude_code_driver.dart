@@ -275,7 +275,9 @@ final class ClaudeCodeDriver {
             return StoppedPartway(why: _kept(why), done: null);
         }
       }
-      if (_spares > 0) unawaited(_keepSpare(key));
+      if (_spares > 0) {
+        _inBackground(_keepSpare(key), '$signIn $model: keeping a spare');
+      }
       final (planted, question) = switch (messages) {
         [...final planted, final claude_code.UserMessage question] => (
           planted,
@@ -518,7 +520,10 @@ final class ClaudeCodeDriver {
         final why = session.claude.hasExited
             ? _KeptEnded.exited
             : _KeptEnded.lifetime;
-        unawaited(_endKept(session, _KeptAs.session, why));
+        _inBackground(
+          _endKept(session, _KeptAs.session, why),
+          'ending a kept claude',
+        );
       }
     }
     for (final session in _idle.reversed) {
@@ -551,12 +556,16 @@ final class ClaudeCodeDriver {
     _idle.add(session);
     session.expireAfter(_sessionLifetime, () {
       if (_idle.remove(session)) {
-        unawaited(_endKept(session, _KeptAs.session, _KeptEnded.lifetime));
+        _inBackground(
+          _endKept(session, _KeptAs.session, _KeptEnded.lifetime),
+          'ending a kept claude',
+        );
       }
     });
     while (_idle.length > _liveSessions) {
-      unawaited(
+      _inBackground(
         _endKept(_idle.removeAt(0), _KeptAs.session, _KeptEnded.tooMany),
+        'ending a kept claude',
       );
     }
   }
@@ -574,7 +583,7 @@ final class ClaudeCodeDriver {
     final why = spare.claude.hasExited
         ? _KeptEnded.exited
         : _KeptEnded.lifetime;
-    unawaited(_endKept(spare, _KeptAs.spare, why));
+    _inBackground(_endKept(spare, _KeptAs.spare, why), 'ending a kept claude');
     return null;
   }
 
@@ -610,7 +619,10 @@ final class ClaudeCodeDriver {
     spare.expireAfter(_spareLifetime, () {
       if (_waiting[key] != spare) return;
       _waiting.remove(key);
-      unawaited(_endKept(spare, _KeptAs.spare, _KeptEnded.lifetime));
+      _inBackground(
+        _endKept(spare, _KeptAs.spare, _KeptEnded.lifetime),
+        'ending a kept claude',
+      );
     });
     final ending = [
       if (replaced != null)
@@ -635,6 +647,16 @@ final class ClaudeCodeDriver {
   /// first, since a cut can leave half a surrogate pair.
   static String _cut(String text, int most) =>
       _kept(text.length <= most ? text : '${text.substring(0, most)}…');
+
+  /// Runs [work], which no call waits on, so that whatever it throws is
+  /// logged as an ALARM, saying it was [what], rather than ending the
+  /// process and every call in it.
+  void _inBackground(Future<void> work, String what) => unawaited(
+    work.then<void>(
+      (_) {},
+      onError: (Object e) => _log('ALARM: $what failed: ${_clip('$e')}'),
+    ),
+  );
 
   /// Ends [kept], which no call has taken, and logs why and how long it
   /// waited.
