@@ -13,7 +13,7 @@ void main() {
   );
   ToolAnswered answered(String id) =>
       ToolAnswered(callId: ToolCallId.parse(id)!, result: ToolRan('page $id'));
-  final step1 = <ModelTurn>[
+  final step1 = <ModelInputItem>[
     const UserSaid('read two pages'),
     AgentCalledTools(text: '', calls: [called('toolu_a')]),
     answered('toolu_a'),
@@ -64,7 +64,7 @@ void main() {
         isA<FormatException>().having(
           (e) => e.message,
           'message',
-          'turn 1: this driver offers no tool by name alone',
+          'item 1: this driver offers no tool by name alone',
         ),
       ),
     );

@@ -134,7 +134,7 @@ void main() {
     final started = fake.starts.length;
     expect(
       await ask([('user', 'task'), ('assistant', reply)]),
-      'nothing ran: not a request: the request ends with the agent\'s turn',
+      'nothing ran: not a request: the request ends with the agent\'s item',
     );
     expect(fake.starts, hasLength(started));
   });

@@ -1,86 +1,100 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:is_airlock_api/is_airlock_api.dart';
+import 'package:is_action_vocabulary/is_action_vocabulary.dart';
+import 'package:is_agent_loop_entries/is_agent_loop_entries.dart';
 import 'package:is_claude_code_driver/is_claude_code_driver.dart'
     show claudeCodeDriver;
 import 'package:is_content_id/is_content_id.dart';
-import 'package:is_logbook_format/is_logbook_format.dart' show DriverName;
-import 'package:is_pool_user_vocabulary/is_pool_user_vocabulary.dart' show Suit;
-import 'package:is_shapes/is_shapes.dart';
+import 'package:is_driver_unit_take_loop/is_driver_unit_take_loop.dart'
+    show FileDriver, ModelDriver;
+import 'package:is_flight_director_entries/is_flight_director_entries.dart';
+import 'package:is_flight_rules/is_flight_rules.dart';
+import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart'
+    show DriverName;
+import 'package:is_node_vocabulary/is_node_vocabulary.dart';
+import 'package:is_trajectory_os_user_vocabulary/is_trajectory_os_user_vocabulary.dart'
+    show Agency, FileDriverUser, NumberedSuit;
 import 'package:test/test.dart';
 
 /// A model driver other than the one this program serves.
 final chatGptDriver = ModelDriver.named(DriverName.parse('chat-gpt-driver')!)!;
 
-final _suit = Suit.parse('suit-1')!;
+final _suit = NumberedSuit.of(Agency.parse('test')!, 1)!;
 
-/// The airlock's decision on a proposal to run [program] on [input] on
-/// [trajectory], made as the airlock makes it: the proposal read from the
-/// bytes the logbook stores, after [previous], then decided. A model call
-/// goes out as [granted] to [modelDriver], or is refused with [refused]
-/// when given; anything else is allowed. `proposed` is the proposal's entry
-/// id.
-({Uint8List body, EntryId proposed}) decided<I, O extends Object>(
-  Program<I, O> program,
-  I input, {
+/// The flight director's decision on a proposal of [action] on [trajectory],
+/// built with the flight director's own factories: the proposal stored after
+/// [previous], then answered. A model call is allowed as [granted] to
+/// [modelDriver], its request and pieces being [entries] as the logbook
+/// stores them, and a read to the suit's file driver; either is denied with
+/// [refused] when given. `proposed` is the proposal's entry id.
+({Uint8List body, EntryId proposed}) decided(
+  Action<Object> action, {
   required TrajectoryId trajectory,
+  List<Uint8List> entries = const [],
   CallSettingsGranted? granted,
   ModelDriver? modelDriver,
   DenialReason? refused,
-  DateTime? validUntil,
   ObjectId? previous,
 }) {
   final stored = utf8.encode(
     '${ActionProposedByAgentLoop.kind}\n${previous?.hex ?? '-'}\n'
-    '${proposalBody(program, input)}',
+    '${proposalBody(action)}',
   );
-  final proposal = switch (ProposalToDecide.read(stored, (
-    id: trajectory,
-    suit: _suit,
-    reply: null,
-  ))) {
-    final ProposalToDecide p => p,
-    NotAProposalToDecide(:final why) => fail('not a proposal: $why'),
+  final validUntil = DateTime.utc(2099);
+  final Decision decision = switch ((action, refused)) {
+    (_, final reason?) => Deny.of(action, reason, const []),
+    (AskTheModelAction(requestEntry: final call), null) => AllowedModelCall.of(
+      switch (ModelRequestAsRead.of(call, entries)) {
+        final ModelRequestAsRead read => read,
+        ModelRequestReadNotAsNamed(:final why) => fail(
+          'the flight director would deny the call: $why',
+        ),
+      },
+      granted ?? (throw ArgumentError('a granted call needs its settings')),
+      driver: modelDriver ?? claudeCodeDriver,
+      validUntil: validUntil,
+      reliedOn: const [],
+    ),
+    (ReadAction(:final path), null) => AllowedRead.of(
+      path,
+      by: null,
+      driver: FileDriver(FileDriverUser.of(_suit)),
+      validUntil: validUntil,
+      reliedOn: const [],
+    ),
+    _ => throw ArgumentError('not in these tests: $action'),
   };
-  final decision = proposal.decided(
-    validUntil: validUntil ?? DateTime.utc(2099),
-    blocked: {},
-    modelDriverOf: (_) => modelDriver ?? claudeCodeDriver,
-    onRead: (_) => const GrantRead(by: null),
-    onWrite: (_) => const Refuse(RefusedByRules('not in these tests')),
-    onStart: (_) => const Refuse(RefusedByRules('not in these tests')),
-    onWebRequests: (_) => const Refuse(RefusedByRules('not in these tests')),
-    onFetch: (_) => const Refuse(RefusedByRules('not in these tests')),
-    onModelCall: (_) => switch (refused) {
-      final reason? => Refuse(reason),
-      null => GrantModelCall(
-        granted ?? (throw ArgumentError('a granted call needs its settings')),
-      ),
-    },
-    onReply: (_) => const Refuse(RefusedByRules('not in these tests')),
+  return (
+    body: FlightDirectorDecisionOnAction.answering(
+      stored,
+      trajectory: trajectory,
+      place: ProposedForTheModelCall.at(0),
+      decision: decision,
+    ).toEntryBody(),
+    proposed: EntryId.parse(ObjectId.of(stored).hex)!, // same digest
   );
-  return (body: decision.toEntryBody(), proposed: proposal.id);
 }
 
 /// A model call of [request] decided as [decided] decides it.
 ({Uint8List body, EntryId proposed}) decidedModelCall(
   EntryId request, {
   required TrajectoryId trajectory,
+  List<Uint8List> entries = const [],
   CallSettingsGranted? granted,
   ModelDriver? modelDriver,
   DenialReason? refused,
   ObjectId? previous,
 }) => decided(
-  Program.askTheModel,
-  ModelRequestEntryId(request: request),
+  AskTheModelAction(ModelRequestEntryId(request: request)),
   trajectory: trajectory,
+  entries: entries,
   granted: granted,
   modelDriver: modelDriver,
   refused: refused,
   previous: previous,
 );
 
-/// [program] on [input] as the body of the proposal entry a loop writes.
-String proposalBody<I, O extends Object>(Program<I, O> program, I input) =>
-    program.proposal(input, at: ProposedForTheModelCall.at(0));
+/// [action] as the body of the proposal entry a loop writes.
+String proposalBody(Action<Object> action) =>
+    action.proposal(at: ProposedForTheModelCall.at(0));

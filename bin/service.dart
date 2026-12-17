@@ -1,5 +1,6 @@
 /// Runs the Claude Code driver as a unit of the `claude-code-driver`
-/// driver, taking the model calls the airlock allows it from the logbook:
+/// driver, taking the model calls the flight director allows it from the
+/// logbook:
 ///
 ///     DRIVER_NAME=claude-code-driver \
 ///       LOGBOOK_READ_SOCKET=/run/intersyntactic-logbook-read/logbook.sock \
@@ -33,14 +34,13 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:claude_code_as_model/claude_code_as_model.dart';
-import 'package:is_airlock_api/is_airlock_api.dart' show UnitRun;
 import 'package:is_claude_code_driver/is_claude_code_driver.dart';
 import 'package:is_driver_unit_take_loop/is_driver_unit_take_loop.dart'
-    show ServingRefused;
+    show ServingRefused, UnitRun;
 import 'package:is_logbook_client/is_logbook_client.dart';
-import 'package:is_logbook_format/is_logbook_format.dart' show DriverName;
+import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart'
+    show DriverName, UserId;
 import 'package:is_model_vocabulary/is_model_vocabulary.dart';
-import 'package:is_unix_socket_user_check/is_unix_socket_user_check.dart';
 
 Future<void> main() async {
   // Watched before anything else, so a stop during start-up is caught

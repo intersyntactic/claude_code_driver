@@ -19,7 +19,7 @@ void main() {
 
   Future<void> expectAnswered({String systemPrompt = 'You are Cam.'}) async {
     final outcome = await call(fake.driver, systemPrompt: systemPrompt);
-    expect((outcome as Ran<ModelReply>).output.text, 'ok');
+    expect((outcome as Ran<ModelOutput>).output.text, 'ok');
   }
 
   /// The one spare waiting once it has started and read its `initialize`.
@@ -66,7 +66,7 @@ void main() {
           '[{"role":"user","content":"hi"},{"role":"assistant","content":"ok"},'
           '{"role":"user","content":"more"}]',
     );
-    expect((outcome as Ran<ModelReply>).output.text, 'ok');
+    expect((outcome as Ran<ModelOutput>).output.text, 'ok');
     expect(fake.reads.last, first.pid);
     // The notes hold the first call's message too, ahead of these.
     expect(fake.conversation.skip(1), [
@@ -177,6 +177,60 @@ void main() {
     await fake.until(() => folders.length == 2);
     await fake.until(() => !folders[1].existsSync());
     expect(log, loggedEndedKept('spare', 'it reached its lifetime'));
+  });
+
+  test('a spare whose start throws is logged, and the next call is still '
+      'answered', () async {
+    var folders = 0;
+    final log = <String>[];
+    final driver = await fake.start(
+      claude,
+      spares: 1,
+      // The second folder is the spare's.
+      createCallFolder: () async {
+        if (++folders == 2) throw StateError('no folder for the spare');
+        return ClaudeCodeDriver.newFolderInSystemTemp();
+      },
+      log: log,
+    );
+    addTearDown(driver.close);
+    await expectAnswered();
+    await fake.until(() => log.any((line) => line.contains('no folder')));
+    await expectAnswered();
+    expect(
+      log,
+      contains(
+        'ALARM: $seat $haiku: keeping a spare failed: '
+        'Bad state: no folder for the spare',
+      ),
+    );
+  });
+
+  test('ending a kept spare that throws at once is logged, and the next '
+      'call is still answered', () async {
+    final log = <String>[];
+    final driver = await fake.start(
+      claude,
+      spares: 1,
+      spareLifetime: const Duration(milliseconds: 300),
+      // Thrown before ending the spare reaches anything it awaits.
+      onLog: (line) {
+        if (line.contains('ended a kept spare')) {
+          throw StateError('the log refused it');
+        }
+        log.add(line);
+      },
+    );
+    addTearDown(driver.close);
+    await expectAnswered();
+    await fake.until(() => log.any((line) => line.contains('refused it')));
+    expect(
+      log,
+      contains(
+        'ALARM: ending a kept claude failed: Bad state: the log refused it',
+      ),
+    );
+    await expectAnswered();
   });
 
   test('a spare that exited is not used', () async {

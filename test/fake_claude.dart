@@ -6,7 +6,7 @@ import 'package:claude_code_as_model/claude_code_as_model.dart'
 import 'package:is_claude_code_driver/is_claude_code_driver.dart';
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
 import 'package:is_model_vocabulary/is_model_vocabulary.dart';
-import 'package:is_unix_socket_user_check/is_unix_socket_user_check.dart';
+import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart' show UserId;
 import 'package:test/test.dart';
 
 final seat = ModelSignInName.parse('nick-claude-team')!;
@@ -406,6 +406,7 @@ done
     Future<Directory> Function() createCallFolder =
         ClaudeCodeDriver.newFolderInSystemTemp,
     List<String>? log,
+    void Function(String line)? onLog,
   }) async => driver = await ClaudeCodeDriver.start(
     {seat: token},
     claude: claude,
@@ -417,7 +418,7 @@ done
     sessionLifetime: sessionLifetime,
     clock: clock,
     createCallFolder: createCallFolder,
-    log: log?.add,
+    log: onLog ?? log?.add,
   );
 }
 
@@ -437,7 +438,7 @@ Matcher loggedEndedKept(String keptAs, String reason) => anyElement(
 );
 
 /// One call to [driver]. [request] is a [requestFrom] shorthand.
-Future<Outcome<ModelReply>> call(
+Future<Outcome<ModelOutput>> call(
   ClaudeCodeDriver driver, {
   ModelSignInName? signIn,
   ModelName? model,
@@ -450,14 +451,14 @@ Future<Outcome<ModelReply>> call(
   requestFrom(request),
 );
 
-/// A test's shorthand for a request: `{tools, turns}` as
+/// A test's shorthand for a request: `{tools, items}` as
 /// is_model_vocabulary encodes it, or, for the plain conversations most
 /// tests need, an array of `{"role":"user"|"assistant","content":"…"}`
 /// read as [UserSaid] and [AgentSaid] turns with no tools.
 ModelRequest requestFrom(String request) => switch (jsonDecode(request)) {
   final List<Object?> turns => ModelRequest(
     tools: const [],
-    turns: [
+    items: [
       for (final turn in turns)
         switch (turn) {
           {'role': 'user', 'content': final String text} => UserSaid(text),
