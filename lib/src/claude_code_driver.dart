@@ -276,7 +276,7 @@ final class ClaudeCodeDriver {
         }
       }
       if (_spares > 0) {
-        _inBackground(_keepSpare(key), '$signIn $model: keeping a spare');
+        _inBackground(() => _keepSpare(key), '$signIn $model: keeping a spare');
       }
       final (planted, question) = switch (messages) {
         [...final planted, final claude_code.UserMessage question] => (
@@ -521,7 +521,7 @@ final class ClaudeCodeDriver {
             ? _KeptEnded.exited
             : _KeptEnded.lifetime;
         _inBackground(
-          _endKept(session, _KeptAs.session, why),
+          () => _endKept(session, _KeptAs.session, why),
           'ending a kept claude',
         );
       }
@@ -557,14 +557,14 @@ final class ClaudeCodeDriver {
     session.expireAfter(_sessionLifetime, () {
       if (_idle.remove(session)) {
         _inBackground(
-          _endKept(session, _KeptAs.session, _KeptEnded.lifetime),
+          () => _endKept(session, _KeptAs.session, _KeptEnded.lifetime),
           'ending a kept claude',
         );
       }
     });
     while (_idle.length > _liveSessions) {
       _inBackground(
-        _endKept(_idle.removeAt(0), _KeptAs.session, _KeptEnded.tooMany),
+        () => _endKept(_idle.removeAt(0), _KeptAs.session, _KeptEnded.tooMany),
         'ending a kept claude',
       );
     }
@@ -583,7 +583,10 @@ final class ClaudeCodeDriver {
     final why = spare.claude.hasExited
         ? _KeptEnded.exited
         : _KeptEnded.lifetime;
-    _inBackground(_endKept(spare, _KeptAs.spare, why), 'ending a kept claude');
+    _inBackground(
+      () => _endKept(spare, _KeptAs.spare, why),
+      'ending a kept claude',
+    );
     return null;
   }
 
@@ -620,7 +623,7 @@ final class ClaudeCodeDriver {
       if (_waiting[key] != spare) return;
       _waiting.remove(key);
       _inBackground(
-        _endKept(spare, _KeptAs.spare, _KeptEnded.lifetime),
+        () => _endKept(spare, _KeptAs.spare, _KeptEnded.lifetime),
         'ending a kept claude',
       );
     });
@@ -651,8 +654,10 @@ final class ClaudeCodeDriver {
   /// Runs [work], which no call waits on, so that whatever it throws is
   /// logged as an ALARM, saying it was [what], rather than ending the
   /// process and every call in it.
-  void _inBackground(Future<void> work, String what) => unawaited(
-    work.then<void>(
+  void _inBackground(Future<void> Function() work, String what) => unawaited(
+    // Future.sync, so a throw before [work] reaches its first await is
+    // caught here too.
+    Future.sync(work).then<void>(
       (_) {},
       onError: (Object e) => _log('ALARM: $what failed: ${_clip('$e')}'),
     ),

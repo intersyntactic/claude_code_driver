@@ -406,6 +406,7 @@ done
     Future<Directory> Function() createCallFolder =
         ClaudeCodeDriver.newFolderInSystemTemp,
     List<String>? log,
+    void Function(String line)? onLog,
   }) async => driver = await ClaudeCodeDriver.start(
     {seat: token},
     claude: claude,
@@ -417,7 +418,7 @@ done
     sessionLifetime: sessionLifetime,
     clock: clock,
     createCallFolder: createCallFolder,
-    log: log?.add,
+    log: onLog ?? log?.add,
   );
 }
 

@@ -206,6 +206,33 @@ void main() {
     );
   });
 
+  test('ending a kept spare that throws at once is logged, and the next '
+      'call is still answered', () async {
+    final log = <String>[];
+    final driver = await fake.start(
+      claude,
+      spares: 1,
+      spareLifetime: const Duration(milliseconds: 300),
+      // Thrown before ending the spare reaches anything it awaits.
+      onLog: (line) {
+        if (line.contains('ended a kept spare')) {
+          throw StateError('the log refused it');
+        }
+        log.add(line);
+      },
+    );
+    addTearDown(driver.close);
+    await expectAnswered();
+    await fake.until(() => log.any((line) => line.contains('refused it')));
+    expect(
+      log,
+      contains(
+        'ALARM: ending a kept claude failed: Bad state: the log refused it',
+      ),
+    );
+    await expectAnswered();
+  });
+
   test('a spare that exited is not used', () async {
     final log = <String>[];
     final driver = await fake.start(claude, spares: 1, log: log);
