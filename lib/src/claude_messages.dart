@@ -166,7 +166,7 @@ const endOfToolResultsLine = '[end of tool results]';
 /// whichever driver serves it.
 const ranLine = '[tool ran]';
 const failedLine = '[tool failed]';
-const refusedLine = '[refused by the airlock: nothing ran]';
+const refusedLine = '[refused by the flight director: nothing ran]';
 
 /// [result] as the text of a `tool_result`. A result with images is a
 /// [FormatException]: this driver doesn't send images, and sending the text
