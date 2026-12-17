@@ -4,6 +4,7 @@ import 'package:checked_json/checked_json.dart';
 import 'package:claude_code_driver_probes/probe_switches.dart';
 import 'package:claude_code_as_model/claude_code_as_model.dart'
     show ClaudeCodeSetupToken;
+import 'package:is_account_vocabulary/is_account_vocabulary.dart';
 import 'package:is_claude_code_driver/is_claude_code_driver.dart';
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
 import 'package:is_model_vocabulary/is_model_vocabulary.dart';
@@ -11,7 +12,7 @@ import 'package:is_model_vocabulary/is_model_vocabulary.dart';
 /// A whole tool loop through the driver against the real model: each
 /// proposal is answered from a fixed table, until the model replies.
 Future<void> main() async {
-  final seat = ModelSignInName.parse('seat-1')!;
+  final seat = Account.parse('seat-1')!;
   final model = ModelName.parse('claude-haiku-5-5')!;
   final token = ClaudeCodeSetupToken.parse(Platform.environment['T']!)!;
   final driver = await ClaudeCodeDriver.start(

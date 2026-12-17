@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:is_account_vocabulary/is_account_vocabulary.dart';
 import 'package:claude_code_as_model/claude_code_as_model.dart'
     show ClaudeCodeSetupToken;
 import 'package:is_claude_code_driver/is_claude_code_driver.dart';
@@ -9,7 +10,7 @@ import 'package:is_model_vocabulary/is_model_vocabulary.dart';
 import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart' show UserId;
 import 'package:test/test.dart';
 
-final seat = ModelSignInName.parse('nick-claude-team')!;
+final seat = Account.parse('nick-claude-team')!;
 final haiku = ModelName.parse('claude-haiku-5-5')!;
 final token = ClaudeCodeSetupToken.parse('sk-ant-oat01-${'a' * 95}')!;
 final me = UserId.parse(
@@ -440,12 +441,12 @@ Matcher loggedEndedKept(String keptAs, String reason) => anyElement(
 /// One call to [driver]. [request] is a [requestFrom] shorthand.
 Future<Outcome<ModelOutput>> call(
   ClaudeCodeDriver driver, {
-  ModelSignInName? signIn,
+  Account? account,
   ModelName? model,
   String systemPrompt = 'You are Cam.',
   String request = '[{"role":"user","content":"hello"}]',
 }) => driver.ask(
-  signIn ?? seat,
+  account ?? seat,
   model ?? haiku,
   systemPrompt,
   requestFrom(request),

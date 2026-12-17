@@ -165,7 +165,7 @@ void main() {
       trajectory: TrajectoryId.parse(trajectory)!,
       entries: [...written],
       granted: CallGoesAsStartingModel(
-        ModelAndSignIn(signIn: seat, model: haiku),
+        ModelAndAccount(account: seat, model: haiku),
         rules: EntryId.parse('c1' * 32)!,
       ),
       previous: requestEntry,

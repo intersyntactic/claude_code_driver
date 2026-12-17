@@ -94,7 +94,7 @@ void main() {
     ]);
   });
 
-  test('a spare serves only its own sign-in, model and prompt', () async {
+  test('a spare serves only its own account, model and prompt', () async {
     final driver = await fake.start(claude, spares: 2);
     addTearDown(driver.close);
     await expectAnswered();

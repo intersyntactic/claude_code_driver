@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:is_account_vocabulary/is_account_vocabulary.dart';
 import 'package:checked_json/checked_json.dart';
 import 'package:claude_code_as_model/claude_code_as_model.dart'
     show ClaudeCodeLauncher, ClaudeModel;
@@ -22,7 +23,7 @@ void main() {
     String claude, {
     Duration limit = const Duration(seconds: 10),
     List<String>? log,
-    ModelSignInName? signIn,
+    Account? account,
     String systemPrompt = 'You are Cam.',
     String request = '[{"role":"user","content":"hello"}]',
   }) async {
@@ -30,7 +31,7 @@ void main() {
     try {
       return await call(
         fake.driver,
-        signIn: signIn,
+        account: account,
         systemPrompt: systemPrompt,
         request: request,
       );
@@ -1213,13 +1214,13 @@ void main() {
     expect(stopped(outcome), 'timed out after 0s');
   });
 
-  test('nothing runs for an unknown sign-in, and claude is not '
+  test('nothing runs for an account with no credential, and claude is not '
       'started', () async {
     final outcome = await ask(
       fake.script([]),
-      signIn: ModelSignInName.parse('someone-else')!,
+      account: Account.parse('someone-else')!,
     );
-    expect(nothingRan(outcome), 'no model sign-in someone-else');
+    expect(nothingRan(outcome), 'no credential for someone-else');
     expect(fake.ran, isFalse);
   });
 

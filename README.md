@@ -240,7 +240,7 @@ sends the same `--effort` (an `ultra` grant and a `max` grant share one).
   readable usage gives none.
 - **What went wrong decides the outcome.** Until the last message is
   written, Claude Code has asked the model nothing, so a call that fails
-  then is `NothingRan`: an unreadable request, an unknown sign-in, a
+  then is `NothingRan`: an unreadable request, an account with no credential, a
   `claude` that does not start, the wrong MCP tools, or built-in tools at
   init while turns are still being appended. Once it is written, the
   request may already have gone, so a failure is `StoppedPartway`, with
@@ -262,7 +262,7 @@ call only writes its messages.
 - **A spare is one call's `claude`**, with its own home and config, used
   once and deleted, as a call started on demand would be. One long-lived
   session for every call would carry each call's turns into the next.
-- **It belongs to one sign-in, model, system prompt and set of tools**,
+- **It belongs to one account, model, system prompt and set of tools**,
   since all four are fixed when `claude` starts. After a call, a spare is
   started for its four; `n` is how many such combinations keep one, the
   least recently used dropped first. The first call of a combination
@@ -273,7 +273,7 @@ call only writes its messages.
   (30 minutes by default), whether or not a call comes for it, or when it
   has exited. `close()` ends every
   spare and deletes its folder.
-- **Each spare that ends unused is logged**, with its sign-in and model,
+- **Each spare that ends unused is logged**, with its account and model,
   how long it waited and why: `nick-claude-team claude-haiku-5-5: ended a
   kept spare that waited 30 min 0 s: it reached its lifetime`. The other
   reasons are `claude code had exited`, `more were kept than allowed` and
@@ -293,7 +293,7 @@ running, and writes the next step into it as only its new turns, so no step
 after the first starts Claude Code.
 
 - **Only an exact continuation continues.** A call goes to an idle session
-  when it has the session's sign-in, model, system prompt and tools, and
+  when it has the session's account, model, system prompt and tools, and
   its turns are exactly the turns the session holds, then the session's
   own reply, then one or more turns the person said. Those go in as one
   message, a text block each, so the model answers once. Anything else, an
@@ -311,7 +311,7 @@ after the first starts Claude Code.
 - At most `n` sessions wait, the least recently used ended first; one idle
   for `sessionLifetime` (30 minutes) is ended then, whether or not another
   call comes. Each holds the seat's token as a spare does.
-- A session that ends without being continued is logged with its sign-in
+- A session that ends without being continued is logged with its account
   and model, how long it was idle and why: `… ended a kept session that
   waited 30 min 0 s: it reached its lifetime`, or `claude code had
   exited`, or `more were kept than allowed`. `close()` ends sessions
@@ -327,10 +327,10 @@ No native Claude Code is built for riscv64, so a host without one, such as
 a VisionFive 2, sends its model calls through the logbook to a driver on a
 host that has one.
 
-## Sign-ins
+## Credentials
 
-`loadSignIns(directory)` reads every file in `directory`, one per model
-sign-in, each named for it: the layout of systemd's `LoadCredential=` in
+`loadCredentials(directory)` reads every file in `directory`, one
+credential per account, each named for its account: the layout of systemd's `LoadCredential=` in
 `$CREDENTIALS_DIRECTORY`. A file is exactly:
 
 ```json
@@ -348,7 +348,7 @@ With the Dart SDK:
 dart pub global activate is_claude_code_driver
 ```
 
-This puts a `claude_code_driver` command on your `PATH` (in `~/.pub-cache/bin`). It runs the service described below, configured by the environment variables listed there. It needs Claude Code (`claude`) 2.1.311 or later, a Claude Code setup token for each sign-in (see Sign-ins above), and a logbook to take calls from. With nothing set, it exits 78 and names the first variable it is missing.
+This puts a `claude_code_driver` command on your `PATH` (in `~/.pub-cache/bin`). It runs the service described below, configured by the environment variables listed there. It needs Claude Code (`claude`) 2.1.311 or later, a Claude Code setup token for each account (see Credentials above), and a logbook to take calls from. With nothing set, it exits 78 and names the first variable it is missing.
 
 ## Running as a driver unit
 
@@ -373,10 +373,10 @@ These are optional:
 - `CLAUDE_CODE_DRIVER_SPARES` and `CLAUDE_CODE_DRIVER_LIVE_SESSIONS`: how many spares and live sessions are kept, 0 (none) when unset.
 - `CLAUDE_CODE_DRIVER_SPARE_LIFETIME_SECONDS` and `CLAUDE_CODE_DRIVER_SESSION_LIFETIME_SECONDS`: how long each waits before it is ended, 1800 (30 minutes) when unset. A host short of memory can set them lower.
 
-At start the service checks `claude --version` is 2.1.311 or later, loads the sign-ins, and prints one line:
+At start the service checks `claude --version` is 2.1.311 or later, loads the credentials, and prints one line:
 
 ```
-taking model calls allowed to claude-code-driver from the logbook as uid <uid>, run <run>, claude <version>, model sign-ins: <names>, spares: <n> for <seconds>s, live sessions: <n> for <seconds>s
+taking model calls allowed to claude-code-driver from the logbook as uid <uid>, run <run>, claude <version>, accounts: <names>, spares: <n> for <seconds>s, live sessions: <n> for <seconds>s
 ```
 
 Any configuration it cannot start with exits 78, as does a logbook that
