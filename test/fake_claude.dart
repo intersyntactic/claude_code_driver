@@ -6,7 +6,7 @@ import 'package:claude_code_as_model/claude_code_as_model.dart'
 import 'package:is_claude_code_driver/is_claude_code_driver.dart';
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
 import 'package:is_model_vocabulary/is_model_vocabulary.dart';
-import 'package:is_unix_socket_user_check/is_unix_socket_user_check.dart';
+import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart' show UserId;
 import 'package:test/test.dart';
 
 final seat = ModelSignInName.parse('nick-claude-team')!;
