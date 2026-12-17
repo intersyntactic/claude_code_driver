@@ -14,13 +14,13 @@ import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart'
     show DriverName;
 import 'package:is_node_vocabulary/is_node_vocabulary.dart';
 import 'package:is_trajectory_os_user_vocabulary/is_trajectory_os_user_vocabulary.dart'
-    show Suit;
+    show Agency, FileDriverUser, NumberedSuit;
 import 'package:test/test.dart';
 
 /// A model driver other than the one this program serves.
 final chatGptDriver = ModelDriver.named(DriverName.parse('chat-gpt-driver')!)!;
 
-final _suit = Suit.parse('suit-1')!;
+final _suit = NumberedSuit.of(Agency.parse('test')!, 1)!;
 
 /// The flight director's decision on a proposal of [action] on [trajectory],
 /// built with the flight director's own factories: the proposal stored after
@@ -59,7 +59,7 @@ final _suit = Suit.parse('suit-1')!;
     (ReadAction(:final path), null) => AllowedRead.of(
       path,
       by: null,
-      driver: FileDriver(_suit),
+      driver: FileDriver(FileDriverUser.of(_suit)),
       validUntil: validUntil,
       reliedOn: const [],
     ),
