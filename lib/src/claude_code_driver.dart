@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:checked_json/checked_json.dart'
+    show replaceNonInterchangeCharacters;
 import 'package:claude_code_as_model/claude_code_as_model.dart' as claude_code;
 import 'package:is_model_vocabulary/is_model_vocabulary.dart';
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
@@ -14,7 +16,7 @@ import 'claude_messages.dart';
 /// allows them (see `takeLoopOfAllowedModelCalls`). It runs as its own user, so
 /// a seat's token is readable by this process and no other.
 ///
-/// One call is one model turn: the tools offered and the turns so far, which
+/// One call is one model turn: the tools offered and the items so far, which
 /// [messagesOf] turns into claude_code_as_model's messages. A request offering
 /// a tool by name alone is refused. claude_code_as_model offers the tools and
 /// never runs them: a model that calls one is returned as [ProposedToolCalls].
@@ -52,8 +54,8 @@ final class ClaudeCodeDriver {
   ///
   /// [liveSessions] is how many `claude`s are kept running after a call
   /// they finished, so the next step of the same trajectory is written into
-  /// one as only its new turns: when that call's turns are exactly the
-  /// ones the session holds, its reply, and one or more new user turns.
+  /// one as only its new items: when that call's items are exactly the
+  /// ones the session holds, its reply, and one or more new user items.
   /// Any other call starts afresh. None by default, so each call is a
   /// `claude` of its own. A session idle for [sessionLifetime] is ended.
   ///
@@ -184,7 +186,7 @@ final class ClaudeCodeDriver {
   /// logged as an alarm and answered [StoppedPartway], since the model may
   /// have been asked. Thrown, it would end the driver process, and the
   /// next one would ask again.
-  Future<Outcome<ModelReply>> ask(
+  Future<Outcome<ModelOutput>> ask(
     ModelSignInName signIn,
     ModelName model,
     String systemPrompt,
@@ -200,7 +202,7 @@ final class ClaudeCodeDriver {
     }
   }
 
-  Future<Outcome<ModelReply>> _ask(
+  Future<Outcome<ModelOutput>> _ask(
     ModelSignInName signIn,
     ModelName model,
     String systemPrompt,
@@ -214,7 +216,7 @@ final class ClaudeCodeDriver {
     }
     final List<claude_code.ClaudeMessage> messages;
     try {
-      messages = messagesOf(request.turns);
+      messages = messagesOf(request.items);
     } on FormatException catch (e) {
       return NothingRan('not a request: ${e.message}');
     }
@@ -267,10 +269,10 @@ final class ClaudeCodeDriver {
           case claude_code.Started(claude: final started):
             claude = started;
           case claude_code.NotStarted(:final why):
-            return NothingRan(why);
+            return NothingRan(_kept(why));
           case claude_code.NotStartedFolderLeft(:final why):
             log(why);
-            return StoppedPartway(why: why, done: null);
+            return StoppedPartway(why: _kept(why), done: null);
         }
       }
       if (_spares > 0) unawaited(_keepSpare(key));
@@ -337,7 +339,7 @@ final class ClaudeCodeDriver {
   /// [result] as the outcome the airlock reads. [window] is the context
   /// window remembered for the call's seat and model, given to a proposal
   /// of tools, whose run ends before Claude Code says it.
-  static Outcome<ModelReply> _outcomeOf(
+  static Outcome<ModelOutput> _outcomeOf(
     claude_code.RunResult result,
     int? window,
   ) => switch (result) {
@@ -348,13 +350,13 @@ final class ClaudeCodeDriver {
       :final rateLimits,
     ) =>
       Ran(switch (stop) {
-        claude_code.AnswerStop.finished => FinishedReply(
-          text: text,
+        claude_code.AnswerStop.finished => FinishedModelOutput(
+          text: _kept(text),
           usage: _usage(usage, null),
           planUsage: _planUsage(rateLimits),
         ),
-        claude_code.AnswerStop.cutOff => CutOffReply(
-          text: text,
+        claude_code.AnswerStop.cutOff => CutOffModelOutput(
+          text: _kept(text),
           usage: _usage(usage, null),
           planUsage: _planUsage(rateLimits),
         ),
@@ -365,17 +367,25 @@ final class ClaudeCodeDriver {
       :final usage,
       :final rateLimits,
     ) =>
-      _proposed(text, calls, _usage(usage, window), _planUsage(rateLimits)),
+      _proposed(
+        _kept(text),
+        calls,
+        _usage(usage, window),
+        _planUsage(rateLimits),
+      ),
     claude_code.Refused(:final why) => StoppedPartway(
-      why: 'claude: ${_words(why)}',
+      why: 'claude: ${_words(_kept(why))}',
       done: null,
     ),
     claude_code.Failed(:final why, asked: true) => StoppedPartway(
-      why: why,
+      why: _kept(why),
       done: null,
     ),
-    claude_code.Failed(:final why, asked: false) => NothingRan(why),
-    claude_code.ApiFailed(:final why) => StoppedPartway(why: why, done: null),
+    claude_code.Failed(:final why, asked: false) => NothingRan(_kept(why)),
+    claude_code.ApiFailed(:final why) => StoppedPartway(
+      why: _kept(why),
+      done: null,
+    ),
     claude_code.DeadlineHit(:final deadline, :final asked) =>
       asked
           ? StoppedPartway(
@@ -385,9 +395,14 @@ final class ClaudeCodeDriver {
           : NothingRan('timed out after ${deadline.inSeconds}s'),
   };
 
+  /// [text] from Claude Code with U+FFFD in place of each lone surrogate or
+  /// noncharacter, which an outcome's JSON can't hold. The call has already
+  /// happened, so its text is kept rather than refused.
+  static String _kept(String text) => replaceNonInterchangeCharacters(text);
+
   /// The tools the model called, as is_model_vocabulary's calls; a call
   /// that can't be one stops the call, the model having been asked.
-  static Outcome<ModelReply> _proposed(
+  static Outcome<ModelOutput> _proposed(
     String text,
     List<claude_code.ToolCall> calls,
     ModelUsage? usage,
@@ -395,18 +410,19 @@ final class ClaudeCodeDriver {
   ) {
     final proposed = <ToolCall>[];
     for (final call in calls) {
+      final name = _kept(call.name.value);
       final id = ToolCallId.parse(call.id.value);
       final input = ToolInput.parse(jsonEncode(call.input));
       if (id == null || input == null) {
         return StoppedPartway(
-          why: 'the model called ${call.name} with an unreadable id or input',
+          why: 'the model called $name with an unreadable id or input',
           done: null,
         );
       }
       proposed.add(
         ToolCall(
           id: id,
-          name: CalledToolName.fromSent(call.name.value),
+          name: CalledToolName.fromSent(name),
           input: input,
         ),
       );

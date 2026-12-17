@@ -101,7 +101,7 @@ void main() {
 
     final systemPrompt = await text('You are Cam.');
     final request = await text(
-      ModelRequest(tools: const [], turns: const [UserSaid('Hi')]).encode(),
+      ModelRequest(tools: const [], items: const [UserSaid('Hi')]).encode(),
     );
     final requestEntry = tip = await write(
       ModelRequestFromPieces.kind,

@@ -20,22 +20,22 @@ claude_code.OfferedTool offeredToolOf(
   inputSchema: tool.inputSchema,
 );
 
-/// [turns] as the messages Claude Code is handed, oldest first, each turn
-/// a block of its own, turns of one side in a row one message. The last is
+/// [items] as the messages Claude Code is handed, oldest first, each item
+/// a block of its own, items of one side in a row one message. The last is
 /// the person's or the tools' and is the one the model answers.
 ///
 /// A tool call and its result are real `tool_use` and `tool_result`
-/// blocks, so no turn's text can pass for a call, a result or another turn.
+/// blocks, so no item's text can pass for a call, a result or another item.
 ///
-/// A [FormatException] names the turn that breaks a rule the Messages API
+/// A [FormatException] names the item that breaks a rule the Messages API
 /// holds a conversation to: it ends on the user's side; every call is
-/// answered once, by the turns straight after it, and those answers come
-/// before anything the person says there. A turn carrying a continuation
+/// answered once, by the items straight after it, and those answers come
+/// before anything the person says there. An item carrying a continuation
 /// is refused too: this driver never makes one, so it would be another
 /// provider's, which the model here can't read. So is a call to a tool
 /// whose name Claude Code could not have offered.
-List<claude_code.ClaudeMessage> messagesOf(List<ModelTurn> turns) {
-  if (turns.isEmpty) throw const FormatException('no turns');
+List<claude_code.ClaudeMessage> messagesOf(List<ModelInputItem> items) {
+  if (items.isEmpty) throw const FormatException('no items');
   final messages = <claude_code.ClaudeMessage>[];
   var said = <claude_code.UserBlock>[];
   var agent = <claude_code.AssistantBlock>[];
@@ -67,16 +67,16 @@ List<claude_code.ClaudeMessage> messagesOf(List<ModelTurn> turns) {
     agent.add(block);
   }
 
-  // The calls of the last agent turn still waiting for an answer, and the
-  // index of that turn.
+  // The calls of the last agent item still waiting for an answer, and the
+  // index of that item.
   final waiting = <ToolCallId>{};
   var calledAt = -1;
-  for (final (i, turn) in turns.indexed) {
-    switch (turn) {
+  for (final (i, item) in items.indexed) {
+    switch (item) {
       case UserSaid(:final text):
         if (waiting.isNotEmpty) {
           throw FormatException(
-            'turn $i: the person speaks before every call of turn '
+            'item $i: the person speaks before every call of item '
             '$calledAt is answered',
           );
         }
@@ -84,7 +84,7 @@ List<claude_code.ClaudeMessage> messagesOf(List<ModelTurn> turns) {
       case ToolAnswered(:final callId, :final result):
         if (!waiting.remove(callId)) {
           throw FormatException(
-            'turn $i answers $callId, which no call before it waits on',
+            'item $i answers $callId, which no call before it waits on',
           );
         }
         addSaid(
@@ -96,22 +96,22 @@ List<claude_code.ClaudeMessage> messagesOf(List<ModelTurn> turns) {
         );
       case AgentSaid() || AgentCalledTools() when waiting.isNotEmpty:
         throw FormatException(
-          'turn $i: the agent speaks before every call of turn $calledAt '
+          'item $i: the agent speaks before every call of item $calledAt '
           'is answered',
         );
       case AgentSaid(:final text):
-        if (text.isEmpty) throw FormatException('turn $i says nothing');
+        if (text.isEmpty) throw FormatException('item $i says nothing');
         addAgent(claude_code.TextBlock(text));
       case AgentCalledTools(:final text, :final calls, :final continuation):
         if (continuation != null) {
           throw FormatException(
-            'turn $i carries a continuation this driver did not make',
+            'item $i carries a continuation this driver did not make',
           );
         }
         if (text.isNotEmpty) addAgent(claude_code.TextBlock(text));
         for (final call in calls) {
           if (!waiting.add(call.id)) {
-            throw FormatException('turn $i calls ${call.id} twice');
+            throw FormatException('item $i calls ${call.id} twice');
           }
           addAgent(
             claude_code.ToolUseBlock(
@@ -119,7 +119,7 @@ List<claude_code.ClaudeMessage> messagesOf(List<ModelTurn> turns) {
               name:
                   claude_code.ToolName.parse(call.name.asSent) ??
                   (throw FormatException(
-                    'turn $i calls ${call.name.asSent}, which Claude Code '
+                    'item $i calls ${call.name.asSent}, which Claude Code '
                     'could not have offered',
                   )),
               input: call.input.object,
@@ -128,19 +128,19 @@ List<claude_code.ClaudeMessage> messagesOf(List<ModelTurn> turns) {
         }
         calledAt = i;
       case NamedToolsDefined():
-        throw FormatException('turn $i: $namedToolsRefused');
+        throw FormatException('item $i: $namedToolsRefused');
     }
   }
   if (waiting.isNotEmpty) {
     throw FormatException(
-      turns.last is AgentCalledTools
+      items.last is AgentCalledTools
           ? 'the request ends with the agent calling tools'
-          : 'calls of turn $calledAt are left unanswered: '
+          : 'calls of item $calledAt are left unanswered: '
                 '${waiting.join(' ')}',
     );
   }
   if (agent.isNotEmpty) {
-    throw const FormatException('the request ends with the agent\'s turn');
+    throw const FormatException('the request ends with the agent\'s item');
   }
   endSaid();
   return messages;
@@ -148,9 +148,9 @@ List<claude_code.ClaudeMessage> messagesOf(List<ModelTurn> turns) {
 
 /// [id] as claude_code_as_model's call id. Both keep the same rule, so this
 /// fails only if one of them changes it.
-claude_code.ToolCallId _callId(ToolCallId id, int turn) =>
+claude_code.ToolCallId _callId(ToolCallId id, int item) =>
     claude_code.ToolCallId.parse(id.value) ??
-    (throw FormatException('turn $turn: call id $id is unreadable'));
+    (throw FormatException('item $item: call id $id is unreadable'));
 
 /// The text block after a message's last tool result. Claude Code follows
 /// the last message, the one being answered, with a system note (tokens

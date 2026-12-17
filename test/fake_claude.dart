@@ -437,7 +437,7 @@ Matcher loggedEndedKept(String keptAs, String reason) => anyElement(
 );
 
 /// One call to [driver]. [request] is a [requestFrom] shorthand.
-Future<Outcome<ModelReply>> call(
+Future<Outcome<ModelOutput>> call(
   ClaudeCodeDriver driver, {
   ModelSignInName? signIn,
   ModelName? model,
@@ -450,14 +450,14 @@ Future<Outcome<ModelReply>> call(
   requestFrom(request),
 );
 
-/// A test's shorthand for a request: `{tools, turns}` as
+/// A test's shorthand for a request: `{tools, items}` as
 /// is_model_vocabulary encodes it, or, for the plain conversations most
 /// tests need, an array of `{"role":"user"|"assistant","content":"…"}`
 /// read as [UserSaid] and [AgentSaid] turns with no tools.
 ModelRequest requestFrom(String request) => switch (jsonDecode(request)) {
   final List<Object?> turns => ModelRequest(
     tools: const [],
-    turns: [
+    items: [
       for (final turn in turns)
         switch (turn) {
           {'role': 'user', 'content': final String text} => UserSaid(text),

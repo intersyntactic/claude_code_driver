@@ -181,7 +181,7 @@ void main() {
   test('the outcome is the body the airlock writes, naming the proposal', () {
     final allow = allowToCall();
     final call = entries.allowed(decisionEntry(allow.body))!;
-    const outcome = Ran<ModelReply>(FinishedReply(text: 'Hi', usage: null));
+    const outcome = Ran<ModelOutput>(FinishedModelOutput(text: 'Hi', usage: null));
     final written = entries.outcome(call, outcome);
     expect(written.kind, Kind.outcomeOfProposedAction);
     expect(
@@ -255,7 +255,7 @@ void main() {
     test('are each piece joined in order', () async {
       final turns = ModelRequest(
         tools: const [],
-        turns: const [UserSaid('Hi')],
+        items: const [UserSaid('Hi')],
       ).encode();
       final cut = turns.length ~/ 2;
       requestFor(
@@ -269,17 +269,17 @@ void main() {
       expect(output.request.encode(), turns);
     });
 
-    test('refuse anything but a {tools, turns} request', () async {
+    test('refuse anything but a {tools, items} request', () async {
       for (final request in [
         '[{"role":"user","content":"hi"}]',
         'User: hi',
-        '{"tools":[],"turns":[],"n":9007199254740993}',
+        '{"tools":[],"items":[],"n":9007199254740993}',
       ]) {
         requestFor(textOf(['You are Cam.']), textOf([request]));
         final read = await readModelRequestTexts(call, get);
         expect(
           (read as NothingRan).why,
-          contains('not a {tools, turns} request'),
+          contains('not a {tools, items} request'),
           reason: request,
         );
       }
@@ -466,7 +466,7 @@ void main() {
 
     final hi = ModelRequest(
       tools: const [],
-      turns: const [UserSaid('Hi')],
+      items: const [UserSaid('Hi')],
     ).encode();
 
     test('asks the granted seat and model, with the texts read', () async {
@@ -476,7 +476,7 @@ void main() {
       addTearDown(driver.close);
       final (call, get) = allowedRequest(hi, startingModel);
       final outcome = await askAsAllowed(call, get: get, driver: driver);
-      expect((outcome as Ran<ModelReply>).output.text, 'Hello');
+      expect((outcome as Ran<ModelOutput>).output.text, 'Hello');
       expect(fake.sentTurns, ['Hi']);
       expect(
         fake.systemPrompt,
@@ -511,7 +511,7 @@ void main() {
         addTearDown(driver.close);
         final (call, get) = allowedRequest(hi, chosenAt(granted));
         final outcome = await askAsAllowed(call, get: get, driver: driver);
-        expect((outcome as Ran<ModelReply>).output.text, 'Hello');
+        expect((outcome as Ran<ModelOutput>).output.text, 'Hello');
         final args = fake.noted('args').split('\x00');
         expect(args[args.indexOf('--effort') + 1], sent);
       });

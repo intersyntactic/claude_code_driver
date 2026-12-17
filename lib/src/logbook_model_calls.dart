@@ -105,7 +105,7 @@ typedef GetsEntry = Future<Got> Function(ObjectId entry);
 /// driver process: [run] of a unit of [claudeCodeDriver], running as
 /// [user].
 final class ModelCallTakeEntries
-    implements ReadsAndWritesTakeEntries<ModelCallToTake, ModelReply> {
+    implements ReadsAndWritesTakeEntries<ModelCallToTake, ModelOutput> {
   /// [log] gets why a decision, or an allow to [claudeCodeDriver], couldn't
   /// be read.
   ModelCallTakeEntries(UnitRun run, this.user, this._log)
@@ -156,7 +156,7 @@ final class ModelCallTakeEntries
   }
 
   @override
-  EntryToWrite outcome(ModelCallToTake action, Outcome<ModelReply> outcome) => (
+  EntryToWrite outcome(ModelCallToTake action, Outcome<ModelOutput> outcome) => (
     kind: Kind.outcomeOfProposedAction,
     body: utf8.encode(
       jsonEncode(
@@ -173,7 +173,7 @@ final class ModelCallTakeEntries
 /// logbook through [get] ([readModelRequestTexts]), then asks through
 /// [driver] as its grant says. The grant's effort is sent as Claude Code's
 /// `--effort`; with none, the model's own default applies.
-Future<Outcome<ModelReply>> askAsAllowed(
+Future<Outcome<ModelOutput>> askAsAllowed(
   ModelCallToTake call, {
   required GetsEntry get,
   required ClaudeCodeDriver driver,
@@ -201,7 +201,7 @@ const maxTexts = 16 << 20;
 /// The system prompt and request [call] sends, read through [get]: its
 /// [ModelRequestFromPieces] entry, then each piece, each on [call]'s own
 /// trajectory's chain as the logbook says, each text joined and checked
-/// against its sha256, and the request read as a `{tools, turns}`
+/// against its sha256, and the request read as a `{tools, items}`
 /// [ModelRequest]. [NothingRan] with why when any of that fails, since
 /// nothing has been sent.
 ///
@@ -276,7 +276,7 @@ readModelRequestTexts(ModelCallToTake call, GetsEntry get) async {
     try {
       turns = ModelRequest.decode(requestText);
     } on FormatException catch (e) {
-      return NothingRan('request: not a {tools, turns} request: ${e.message}');
+      return NothingRan('request: not a {tools, items} request: ${e.message}');
     }
     return Ran((systemPrompt: systemPrompt, request: turns));
   } on ReadFailure catch (e) {
@@ -335,7 +335,7 @@ GetsEntry retryingBriefFailures(
 /// [claudeCodeDriver], asking through [driver] and reading each call's
 /// texts through [get], retrying its brief failures
 /// ([retryingBriefFailures]).
-DriverUnitTakeLoop<ModelCallToTake, ModelReply> takeLoopOfAllowedModelCalls({
+DriverUnitTakeLoop<ModelCallToTake, ModelOutput> takeLoopOfAllowedModelCalls({
   required ModelCallTakeEntries entries,
   required SubscribesToEntries subscribe,
   required WritesEntry write,

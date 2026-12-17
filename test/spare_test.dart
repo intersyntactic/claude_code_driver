@@ -19,7 +19,7 @@ void main() {
 
   Future<void> expectAnswered({String systemPrompt = 'You are Cam.'}) async {
     final outcome = await call(fake.driver, systemPrompt: systemPrompt);
-    expect((outcome as Ran<ModelReply>).output.text, 'ok');
+    expect((outcome as Ran<ModelOutput>).output.text, 'ok');
   }
 
   /// The one spare waiting once it has started and read its `initialize`.
@@ -66,7 +66,7 @@ void main() {
           '[{"role":"user","content":"hi"},{"role":"assistant","content":"ok"},'
           '{"role":"user","content":"more"}]',
     );
-    expect((outcome as Ran<ModelReply>).output.text, 'ok');
+    expect((outcome as Ran<ModelOutput>).output.text, 'ok');
     expect(fake.reads.last, first.pid);
     // The notes hold the first call's message too, ahead of these.
     expect(fake.conversation.skip(1), [

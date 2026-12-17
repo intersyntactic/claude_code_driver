@@ -105,7 +105,7 @@ at most once per process. Then it:
 
 - reads the call's `model-request` entry and each of its pieces, each from
   the call's own trajectory's chain, checks the joined texts against their
-  sha256, and reads the request as `{tools, turns}`. Anything that fails
+  sha256, and reads the request as `{tools, items}`. Anything that fails
   there is `NothingRan`, since nothing has been sent;
 - asks as the grant says: its seat and its model;
 - writes the outcome after its take.
@@ -153,7 +153,7 @@ sends the same `--effort` (an `ultra` grant and a `max` grant share one).
   from. The logbook holds the system prompt without it. The system
   prompt is a file rather than an argument, since an argument is visible to
   every user in `ps` and Linux caps one at 128 KiB.
-- **The request** is is_model_vocabulary's `{tools, turns}`
+- **The request** is is_model_vocabulary's `{tools, items}`
   (`ModelRequest`): the tools offered and the turns so far. One offering a
   tool by name alone is refused, since this driver offers every tool in
   full. No turn names a model, so `AsksTheModel`'s rule, that a model named in the
@@ -223,9 +223,9 @@ sends the same `--effort` (an `ultra` grant and a `max` grant share one).
   outcome. Text Claude Code streams can be taken back when it retries after
   an overload, and the logbook keeps only the outcome, so nothing is handed
   out before it is final.
-- **A reply** is the `result` event's text: a `CutOffReply` when its
+- **A reply** is the `result` event's text: a `CutOffModelOutput` when its
   `stop_reason` is `max_tokens` or `model_context_window_exceeded`, a
-  `FinishedReply` otherwise. A model message that calls the offered tools
+  `FinishedModelOutput` otherwise. A model message that calls the offered tools
   is a `ProposedToolCalls` instead, read from the stream as it ends: its
   text, each call's id, its name with `mcp__tools__` taken off, and its
   input encoded once by the driver. Its usage is what the message's own
