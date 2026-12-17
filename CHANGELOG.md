@@ -2,7 +2,7 @@
 
 ## 0.20.0
 
-- **Breaking:** reads the flight director's decisions, kind `flight-director-decision-on-action`, through `is_flight_director_entries` ^0.1.0. An older logbook's `airlock-decision-on-action` entries are not read. The model request and its pieces come from `is_agent_loop_entries` ^0.2.0. `is_airlock_api`, `is_logbook_format` and `is_shapes` are gone.
+- **Breaking:** reads the flight director's decisions, kind `flight-director-decision-on-action`, through `is_flight_director_entries` ^0.2.0, and acts only on an allow addressed to this driver. An older logbook's `airlock-decision-on-action` entries are not read. The model request and its pieces come from `is_agent_loop_entries` ^0.2.0. `is_airlock_api`, `is_logbook_format` and `is_shapes` are gone.
 - **Breaking:** on `is_model_vocabulary` ^0.8.0: the model's answer is a `ModelOutput`, and a request is `{tools, items}`, where it was `{tools, turns}`.
 - A refused tool call's result now starts `[refused by the flight director: nothing ran]`, where it said the airlock. chat_gpt_driver makes the same change.
 - Text from Claude Code that JSON can't carry (a noncharacter or a lone surrogate) is kept with U+FFFD in place of each such character, so the call's outcome is still recorded. The same goes for what the driver itself failed on, which was cut to 2000 characters without it.
