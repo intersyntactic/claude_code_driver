@@ -420,11 +420,7 @@ final class ClaudeCodeDriver {
         );
       }
       proposed.add(
-        ToolCall(
-          id: id,
-          name: CalledToolName.fromSent(name),
-          input: input,
-        ),
+        ToolCall(id: id, name: CalledToolName.fromSent(name), input: input),
       );
     }
     return Ran(

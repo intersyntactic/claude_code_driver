@@ -156,17 +156,18 @@ final class ModelCallTakeEntries
   }
 
   @override
-  EntryToWrite outcome(ModelCallToTake action, Outcome<ModelOutput> outcome) => (
-    kind: Kind.outcomeOfProposedAction,
-    body: utf8.encode(
-      jsonEncode(
-        outcomeOfProposedActionToJson(
-          action.proposed,
-          outcome.toJson((reply) => reply.toJson()),
+  EntryToWrite outcome(ModelCallToTake action, Outcome<ModelOutput> outcome) =>
+      (
+        kind: Kind.outcomeOfProposedAction,
+        body: utf8.encode(
+          jsonEncode(
+            outcomeOfProposedActionToJson(
+              action.proposed,
+              outcome.toJson((reply) => reply.toJson()),
+            ),
+          ),
         ),
-      ),
-    ),
-  );
+      );
 }
 
 /// Carries out [call]: reads its system prompt and request from the

@@ -1292,4 +1292,60 @@ void main() {
     final outcome = await call(driver);
     expect((outcome as Ran<ModelOutput>).output.text, 'hello');
   });
+
+  group('model text holding a noncharacter or lone surrogate', () {
+    // U+FDD0 written raw, and as the escape `﷐` a JSON writer may use;
+    // a lone surrogate can only arrive escaped.
+    String escaped(String line) =>
+        line.replaceAll('\u{FDD0}', r'﷐').replaceAll('LONE', r'\udead');
+
+    for (final (name, line, text) in [
+      ('raw', result('a\u{FDD0}b'), 'a\u{FFFD}b'),
+      ('escaped', escaped(result('a\u{FDD0}b')), 'a\u{FFFD}b'),
+      ('a lone surrogate', escaped(result('aLONEb')), 'a\u{FFFD}b'),
+    ]) {
+      test('is kept with U+FFFD in its place ($name), and the outcome '
+          'encodes', () async {
+        final outcome = await ask(fake.script([init([]), line]));
+        expect(
+          outcome,
+          isA<Ran<ModelOutput>>().having((r) => r.output.text, 'text', text),
+        );
+        expect(
+          () => outcome.toJson((output) => output.toJson()),
+          returnsNormally,
+        );
+      });
+    }
+
+    test('in a reply that calls tools, is kept the same way', () async {
+      final outcome = await ask(
+        fake.script([
+          init([]),
+          ...proposing('see \u{FDD0}', [
+            ('toolu_1', 'mcp__tools__fetch_page', {'url': 'x\u{FDD0}'}),
+          ]),
+        ]),
+        request: withTools(const [UserSaid('x')]),
+      );
+      expect(
+        outcome,
+        isA<Ran<ModelOutput>>().having(
+          (r) => r.output,
+          'output',
+          isA<ProposedToolCalls>()
+              .having((p) => p.text, 'text', 'see \u{FFFD}')
+              .having(
+                (p) => p.calls.single.input.text,
+                'input',
+                contains('x\u{FFFD}'),
+              ),
+        ),
+      );
+      expect(
+        () => outcome.toJson((output) => output.toJson()),
+        returnsNormally,
+      );
+    });
+  });
 }
