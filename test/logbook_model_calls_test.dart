@@ -1,19 +1,20 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:is_airlock_api/is_airlock_api.dart';
+import 'package:is_action_vocabulary/is_action_vocabulary.dart';
+import 'package:is_agent_loop_entries/is_agent_loop_entries.dart';
 import 'package:is_claude_code_driver/is_claude_code_driver.dart';
 import 'package:is_content_id/is_content_id.dart';
-import 'package:is_driver_version_check/is_driver_version_check.dart'
-    show TakeBody, TakeNonce;
+import 'package:is_driver_unit_take_loop/is_driver_unit_take_loop.dart';
+import 'package:is_flight_director_entries/is_flight_director_entries.dart';
+import 'package:is_flight_rules/is_flight_rules.dart';
 import 'package:is_logbook_client/is_logbook_client.dart';
-import 'package:is_logbook_format/is_logbook_format.dart' show Kind;
+import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart'
+    show Kind, TakeBody, TakeNonce, UserId;
 import 'package:is_model_vocabulary/is_model_vocabulary.dart';
+import 'package:is_node_vocabulary/is_node_vocabulary.dart';
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
 import 'package:is_relative_path_vocabulary/is_relative_path_vocabulary.dart';
-import 'package:is_shapes/is_shapes.dart';
-import 'package:is_unix_socket_user_check/is_unix_socket_user_check.dart'
-    show UserId;
 import 'package:test/test.dart';
 
 import 'decisions_for_tests.dart';
@@ -45,7 +46,6 @@ Entry entryOf(
 }
 
 final trajectory = trajectoryOf('trajectory');
-final requestId = entryIdOf('request');
 final rules = entryIdOf('rules');
 final run = UnitRun.parse('0123456789abcdef0123456789abcdef')!;
 final user = UserId.parse(1001)!;
@@ -60,18 +60,63 @@ final startingModel = CallGoesAsStartingModel(
 /// on none.
 Entry decisionEntry(Uint8List body, {TrajectoryId? on, bool onAChain = true}) =>
     entryOf(
-      Kind.airlockDecisionOnAction,
+      Kind.flightDirectorDecisionOnAction,
       body,
       trajectory: onAChain ? (on ?? trajectory) : null,
     );
 
-/// The call of [request] allowed as [granted] to [to].
+/// A model request as the loop writes it: its entry, and the entry of the one
+/// piece that is each of its texts.
+typedef RequestEntries = ({Entry request, List<Entry> pieces});
+
+/// A request of [systemPrompt] and [request] on [trajectory]'s chain.
+RequestEntries requestEntriesOf(String systemPrompt, String request) {
+  Entry piece(String text) => entryOf(
+    ModelRequestPiece.kind,
+    utf8.encode(jsonEncode(ModelRequestPiece.of(text)!.toJson())),
+    trajectory: trajectory,
+    previous: objectOf('before $text'),
+  );
+  final pieces = [piece(systemPrompt), piece(request)];
+  final [forSystemPrompt, forRequest] = [
+    for (final (i, text) in [systemPrompt, request].indexed)
+      TextFromPieces.of(
+        pieces: [pieces[i].entryId],
+        sha256: ObjectId.of(utf8.encode(text)),
+      )!,
+  ];
+  return (
+    request: entryOf(
+      ModelRequestFromPieces.kind,
+      utf8.encode(
+        jsonEncode(
+          ModelRequestFromPieces(
+            systemPrompt: forSystemPrompt,
+            request: forRequest,
+          ).toJson(),
+        ),
+      ),
+      trajectory: trajectory,
+      previous: objectOf('tip'),
+    ),
+    pieces: pieces,
+  );
+}
+
+/// A request the flight director allows, its texts as named.
+final wellFormed = requestEntriesOf('You are Cam.', 'Hi');
+
+/// The call of [of] allowed as [granted] to [to].
 ({Uint8List body, EntryId proposed}) allowToCall({
   ModelDriver? to,
-  EntryId? request,
+  RequestEntries? of,
   CallSettingsGranted? granted,
 }) => decidedModelCall(
-  request ?? requestId,
+  (of ?? wellFormed).request.entryId,
+  entries: [
+    (of ?? wellFormed).request.recorded,
+    for (final piece in (of ?? wellFormed).pieces) piece.recorded,
+  ],
   trajectory: trajectory,
   granted: granted ?? startingModel,
   modelDriver: to,
@@ -92,7 +137,7 @@ void main() {
       final call = entries.allowed(decisionEntry(allow.body))!;
       expect(call.trajectory, trajectory);
       expect(call.proposed, allow.proposed);
-      expect(call.request, requestId);
+      expect(call.request, wellFormed.request.entryId);
       expect(call.granted.settings.signIn, seat);
       expect(call.granted.settings.model, haiku);
       expect(call.granted.effort, isNull);
@@ -117,8 +162,7 @@ void main() {
         entries.allowed(
           decisionEntry(
             decided(
-              Program.read,
-              RelativePath.parse('notes.txt')!,
+              ReadAction(RelativePath.parse('notes.txt')!),
               trajectory: trajectory,
             ).body,
           ),
@@ -129,7 +173,7 @@ void main() {
         entries.allowed(
           decisionEntry(
             decidedModelCall(
-              requestId,
+              wellFormed.request.entryId,
               trajectory: trajectory,
               refused: const RefusedByRules('no'),
             ).body,
@@ -170,7 +214,7 @@ void main() {
     expect(entries.readTake(entryOf(Kind.take, utf8.encode('junk'))), isNull);
   });
 
-  test('serving names this driver and run, as is_airlock_api reads it', () {
+  test('serving names this driver and run, as the take loop reads it', () {
     final serving = entries.serving;
     expect(serving.kind, Kind.driverProcessServing);
     final read = DriverProcessServing.fromEntryBody(serving.body);
@@ -178,10 +222,12 @@ void main() {
     expect(read.run, run);
   });
 
-  test('the outcome is the body the airlock writes, naming the proposal', () {
+  test('the outcome is the body outcomes have, naming the proposal', () {
     final allow = allowToCall();
     final call = entries.allowed(decisionEntry(allow.body))!;
-    const outcome = Ran<ModelOutput>(FinishedModelOutput(text: 'Hi', usage: null));
+    const outcome = Ran<ModelOutput>(
+      FinishedModelOutput(text: 'Hi', usage: null),
+    );
     final written = entries.outcome(call, outcome);
     expect(written.kind, Kind.outcomeOfProposedAction);
     expect(
@@ -214,25 +260,28 @@ void main() {
       final ids = <EntryId>[];
       for (final p in pieces) {
         final e = entryOf(
-          Kind.parse(ModelRequestPiece.kind)!,
-          utf8.encode(jsonEncode(ModelRequestPiece(p).toJson())),
+          ModelRequestPiece.kind,
+          utf8.encode(jsonEncode(ModelRequestPiece.of(p)!.toJson())),
           trajectory: on ?? trajectory,
           previous: objectOf('${ids.length}$p'),
         );
         logbook[e.id] = GotEntry(e);
         ids.add(e.entryId);
       }
-      return TextFromPieces(
+      return TextFromPieces.of(
         pieces: ids,
         sha256: ObjectId.of(utf8.encode(pieces.join())),
-      );
+      )!;
     }
 
-    /// Writes the request entry naming [systemPrompt] and [request], and
-    /// the allowed call for it.
+    /// Puts a request entry naming [systemPrompt] and [request] where the
+    /// allowed call's is. The flight director allows only a request whose
+    /// pieces it read and checked, so a broken one can only be a logbook
+    /// answering this driver differently, which is what the driver's own
+    /// check is for.
     void requestFor(TextFromPieces systemPrompt, TextFromPieces request) {
       final e = entryOf(
-        Kind.parse(ModelRequestFromPieces.kind)!,
+        ModelRequestFromPieces.kind,
         utf8.encode(
           jsonEncode(
             ModelRequestFromPieces(
@@ -244,29 +293,27 @@ void main() {
         trajectory: trajectory,
         previous: objectOf('tip'),
       );
-      logbook[e.id] = GotEntry(e);
-      call = entries.allowed(
-        decisionEntry(allowToCall(request: e.entryId).body),
-      )!;
+      logbook[wellFormed.request.id] = GotEntry(e);
+      call = entries.allowed(decisionEntry(allowToCall().body))!;
     }
 
     setUp(() => logbook = {});
 
     test('are each piece joined in order', () async {
-      final turns = ModelRequest(
+      final items = ModelRequest(
         tools: const [],
         items: const [UserSaid('Hi')],
       ).encode();
-      final cut = turns.length ~/ 2;
+      final cut = items.length ~/ 2;
       requestFor(
         textOf(['You are ', 'Cam.']),
-        textOf([turns.substring(0, cut), turns.substring(cut)]),
+        textOf([items.substring(0, cut), items.substring(cut)]),
       );
       final read = await readModelRequestTexts(call, get);
       final output =
           (read as Ran<({String systemPrompt, ModelRequest request})>).output;
       expect(output.systemPrompt, 'You are Cam.');
-      expect(output.request.encode(), turns);
+      expect(output.request.encode(), items);
     });
 
     test('refuse anything but a {tools, items} request', () async {
@@ -301,7 +348,7 @@ void main() {
       final real = textOf(['Hi']);
       requestFor(
         textOf(['You are Cam.']),
-        TextFromPieces(pieces: real.pieces, sha256: objectOf('other')),
+        TextFromPieces.of(pieces: real.pieces, sha256: objectOf('other'))!,
       );
       final read = await readModelRequestTexts(call, get);
       expect((read as NothingRan).why, contains('do not join'));
@@ -312,7 +359,7 @@ void main() {
       logbook[take.id] = GotEntry(take);
       requestFor(
         textOf(['You are Cam.']),
-        TextFromPieces(pieces: [take.entryId], sha256: objectOf('x')),
+        TextFromPieces.of(pieces: [take.entryId], sha256: objectOf('x'))!,
       );
       expect(
         ((await readModelRequestTexts(call, get)) as NothingRan).why,
@@ -320,7 +367,10 @@ void main() {
       );
       requestFor(
         textOf(['You are Cam.']),
-        TextFromPieces(pieces: [entryIdOf('nowhere')], sha256: objectOf('x')),
+        TextFromPieces.of(
+          pieces: [entryIdOf('nowhere')],
+          sha256: objectOf('x'),
+        )!,
       );
       expect(
         ((await readModelRequestTexts(call, get)) as NothingRan).why,
@@ -343,7 +393,7 @@ void main() {
         logbook[ObjectId.parse(id.hex)!] = got;
         requestFor(
           textOf(['You are Cam.']),
-          TextFromPieces(pieces: [id], sha256: objectOf('x')),
+          TextFromPieces.of(pieces: [id], sha256: objectOf('x'))!,
         );
         expect(
           ((await readModelRequestTexts(call, get)) as NothingRan).why,
@@ -431,35 +481,13 @@ void main() {
       String request,
       CallSettingsGranted granted,
     ) {
-      final logbook = <ObjectId, Got>{};
-      EntryId put(Kind kind, Object? json, String previous) {
-        final e = entryOf(
-          kind,
-          utf8.encode(jsonEncode(json)),
-          trajectory: trajectory,
-          previous: objectOf(previous),
-        );
-        logbook[e.id] = GotEntry(e);
-        return e.entryId;
-      }
-
-      final pieceKind = Kind.parse(ModelRequestPiece.kind)!;
-      TextFromPieces text(String t) => TextFromPieces(
-        pieces: [put(pieceKind, ModelRequestPiece(t).toJson(), t)],
-        sha256: ObjectId.of(utf8.encode(t)),
-      );
-      final requestEntry = put(
-        Kind.parse(ModelRequestFromPieces.kind)!,
-        ModelRequestFromPieces(
-          systemPrompt: text('You are Cam.'),
-          request: text(request),
-        ).toJson(),
-        'request',
-      );
+      final written = requestEntriesOf('You are Cam.', request);
+      final logbook = <ObjectId, Got>{
+        for (final entry in [written.request, ...written.pieces])
+          entry.id: GotEntry(entry),
+      };
       final call = ModelCallTakeEntries(run, user, (_) {}).allowed(
-        decisionEntry(
-          allowToCall(request: requestEntry, granted: granted).body,
-        ),
+        decisionEntry(allowToCall(of: written, granted: granted).body),
       )!;
       return (call, (id) async => logbook[id] ?? const GotNone());
     }
@@ -486,7 +514,7 @@ void main() {
     });
 
     CallGoesAsChoice chosenAt(Effort effort) => CallGoesAsChoice.of(
-      AirlockAllowedCallSettingsChoice(
+      FlightDirectorAllowedCallSettingsChoice(
         trajectoryId: trajectory,
         choice: entryIdOf('choice'),
         chooser: ActorId.parse('slack:U1')!,

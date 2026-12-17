@@ -2,18 +2,16 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:checked_json/checked_json.dart';
-import 'package:is_airlock_api/is_airlock_api.dart';
+import 'package:is_agent_loop_entries/is_agent_loop_entries.dart';
 import 'package:is_content_id/is_content_id.dart';
 import 'package:is_driver_unit_take_loop/is_driver_unit_take_loop.dart';
-import 'package:is_driver_version_check/is_driver_version_check.dart'
-    show TakeBody, TakeNonce;
+import 'package:is_flight_director_entries/is_flight_director_entries.dart';
 import 'package:is_logbook_client/is_logbook_client.dart';
-import 'package:is_logbook_format/is_logbook_format.dart' show DriverName, Kind;
-import 'package:is_shapes/is_shapes.dart';
+import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart'
+    show DriverName, Kind, TakeBody, TakeNonce, UserId;
 import 'package:is_model_vocabulary/is_model_vocabulary.dart';
+import 'package:is_node_vocabulary/is_node_vocabulary.dart';
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
-import 'package:is_unix_socket_user_check/is_unix_socket_user_check.dart'
-    show UserId;
 
 import 'claude_code_driver.dart';
 
@@ -23,10 +21,10 @@ final claudeCodeDriver = ModelDriver.named(
   DriverName.parse('claude-code-driver')!,
 )!;
 
-/// A model call the airlock allowed [claudeCodeDriver], as its decision
-/// entry holds it. It's small on purpose: the take loop keeps every allow it
-/// sees for the life of the process, so the texts are read only when the
-/// call is acted on.
+/// A model call the flight director allowed [claudeCodeDriver], as its
+/// decision entry holds it. It's small on purpose: the take loop keeps every
+/// allow it sees for the life of the process, so the texts are read only when
+/// the call is acted on.
 final class ModelCallToTake {
   const ModelCallToTake._({
     required this.trajectory,
@@ -53,7 +51,8 @@ final class ModelCallToTake {
   /// of which are ordinary; also null, with why given to [log], when it is a
   /// decision that can't be read, or an allow to [claudeCodeDriver] that is
   /// not a model call on a trajectory's chain, since the driver can do
-  /// nothing with either and the airlock ends an allow at its valid-until.
+  /// nothing with either and the flight director ends an allow at its
+  /// valid-until.
   ///
   /// The one place a decision is read, so a change to the decision's shape
   /// changes only this.
@@ -61,10 +60,10 @@ final class ModelCallToTake {
     Entry entry, {
     required void Function(String line) log,
   }) {
-    if (entry.kind != Kind.airlockDecisionOnAction) return null;
+    if (entry.kind != Kind.flightDirectorDecisionOnAction) return null;
     final ReadForDriver decided;
     try {
-      decided = AirlockDecisionOnAction.readForDriver(
+      decided = FlightDirectorDecisionOnAction.readForDriver(
         entry.body,
         claudeCodeDriver,
       );
@@ -76,7 +75,7 @@ final class ModelCallToTake {
       (NotForThisDriver(), _) => null,
       (
         ForThisDriver(
-          entry: AirlockDecisionOnAction(:final proposed),
+          entry: FlightDirectorDecisionOnAction(:final proposed),
           allow: AllowedModelCall(:final call, :final granted),
         ),
         final trajectory?,
@@ -127,7 +126,7 @@ final class ModelCallTakeEntries
 
   @override
   Set<Kind> get kinds => {
-    Kind.airlockDecisionOnAction,
+    Kind.flightDirectorDecisionOnAction,
     Kind.take,
     Kind.outcomeOfProposedAction,
   };
@@ -206,15 +205,15 @@ const maxTexts = 16 << 20;
 /// [ModelRequest]. [NothingRan] with why when any of that fails, since
 /// nothing has been sent.
 ///
-/// The airlock checks the same before it allows; this is the driver's own
-/// check of what it is about to send.
+/// The flight director checks the same before it allows; this is the driver's
+/// own check of what it is about to send.
 Future<Outcome<({String systemPrompt, ModelRequest request})>>
 readModelRequestTexts(ModelCallToTake call, GetsEntry get) async {
   try {
     final Uint8List requestBytes;
     switch (await _bodyOnChain(
       call.request,
-      _modelRequestKind,
+      ModelRequestFromPieces.kind,
       call.trajectory,
       get,
     )) {
@@ -237,7 +236,7 @@ readModelRequestTexts(ModelCallToTake call, GetsEntry get) async {
       for (final id in text.pieces) {
         switch (await _bodyOnChain(
           id,
-          _modelRequestPieceKind,
+          ModelRequestPiece.kind,
           call.trajectory,
           get,
         )) {
@@ -273,20 +272,17 @@ readModelRequestTexts(ModelCallToTake call, GetsEntry get) async {
       case NothingRan(:final why) || StoppedPartway(:final why):
         return NothingRan('request: $why');
     }
-    final ModelRequest turns;
+    final ModelRequest items;
     try {
-      turns = ModelRequest.decode(requestText);
+      items = ModelRequest.decode(requestText);
     } on FormatException catch (e) {
       return NothingRan('request: not a {tools, items} request: ${e.message}');
     }
-    return Ran((systemPrompt: systemPrompt, request: turns));
+    return Ran((systemPrompt: systemPrompt, request: items));
   } on ReadFailure catch (e) {
     return NothingRan('could not read the model request: $e');
   }
 }
-
-final _modelRequestKind = Kind.parse(ModelRequestFromPieces.kind)!;
-final _modelRequestPieceKind = Kind.parse(ModelRequestPiece.kind)!;
 
 /// The body of the entry [id] names, when it is of [kind] and on
 /// [trajectory]'s chain; else [NothingRan] with why.
@@ -332,7 +328,7 @@ GetsEntry retryingBriefFailures(
   }
 };
 
-/// The take loop that carries out every model call the airlock allows
+/// The take loop that carries out every model call the flight director allows
 /// [claudeCodeDriver], asking through [driver] and reading each call's
 /// texts through [get], retrying its brief failures
 /// ([retryingBriefFailures]).

@@ -161,9 +161,9 @@ const endOfToolResultsLine = '[end of tool results]';
 
 /// The first line of every tool result the model reads, written by the
 /// driver alone, so text from outside never comes first: a fetched page
-/// that says "refused" can't pass for the airlock refusing. The same lines
-/// as chat_gpt_driver's, so a model reads results the same way whichever
-/// driver serves it.
+/// that says "refused" can't pass for the flight director refusing. The same
+/// lines as chat_gpt_driver's, so a model reads results the same way
+/// whichever driver serves it.
 const ranLine = '[tool ran]';
 const failedLine = '[tool failed]';
 const refusedLine = '[refused by the airlock: nothing ran]';

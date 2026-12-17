@@ -1318,6 +1318,27 @@ void main() {
       });
     }
 
+    test('in what the driver failed on, or left by cutting that short, never '
+        'reaches the outcome, which encodes', () async {
+      // `Bad state: ` is 11 code units and 2000 are kept, so the cut falls
+      // between the emoji's two.
+      final start = '\u{FDD0}${'x' * 1987}';
+      final driver = await fake.start(
+        fake.script([init([]), result('never')]),
+        createCallFolder: () => throw StateError('$start😀 and more'),
+      );
+      addTearDown(driver.close);
+      final outcome = await call(driver);
+      expect(
+        stopped(outcome),
+        'the driver failed: Bad state: \u{FFFD}${'x' * 1987}\u{FFFD}…',
+      );
+      expect(
+        () => outcome.toJson((output) => output.toJson()),
+        returnsNormally,
+      );
+    });
+
     test('in a reply that calls tools, is kept the same way', () async {
       final outcome = await ask(
         fake.script(

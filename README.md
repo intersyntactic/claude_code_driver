@@ -1,13 +1,13 @@
 # is_claude_code_driver
 
 intersyntactic's Claude Code driver: a unit of the `claude-code-driver`
-driver that takes each model call the airlock allows it from the logbook,
-answers it by running `claude -p` under a Claude Code seat, and writes the
-outcome back. Agent loops hold no model credential and have no network;
-they propose a call, the airlock decides it, and this driver is the only
+driver that takes each model call the flight director allows it from the
+logbook, answers it by running `claude -p` under a Claude Code seat, and
+writes the outcome back. Agent loops hold no model credential and have no network;
+they propose a call, the flight director decides it, and this driver is the only
 piece that reaches Anthropic.
 
-Running Claude Code is done by [claude_code_as_model](https://github.com/enspyrco/claude_code_as_model): the flags and environment below, the stream-json protocol, planting turns one at a time, and the checks that what ran is what was asked. That package depends on nothing of intersyntactic's and adds no text of its own. This driver adds what is intersyntactic's: taking the airlock's allowed calls from the logbook and writing their outcomes, the call's turns, the paragraph after the system prompt, and which `claude`s to keep warm. It checks again that `claude` offered only the tools asked for, so a change in that package can't open one without the driver noticing.
+Running Claude Code is done by [claude_code_as_model](https://github.com/enspyrco/claude_code_as_model): the flags and environment below, the stream-json protocol, planting turns one at a time, and the checks that what ran is what was asked. That package depends on nothing of intersyntactic's and adds no text of its own. This driver adds what is intersyntactic's: taking the flight director's allowed calls from the logbook and writing their outcomes, the call's turns, the paragraph after the system prompt, and which `claude`s to keep warm. It checks again that `claude` offered only the tools asked for, so a change in that package can't open one without the driver noticing.
 
 It is named for what it runs: the Claude Code agent, with its own tools,
 config dir and a seat licensed to one person. A call by API key would be a
@@ -26,7 +26,7 @@ here.
 `claude -p` is an agent with built-in tools. A call may offer the model
 tools of its own, but this driver never runs one: when the model calls
 them, the call comes back as a proposal, and whether anything runs is the
-airlock's decision, made elsewhere.
+flight director's decision, made elsewhere.
 
 Built-in tools are kept off by walls that each hold on their own:
 
@@ -90,7 +90,7 @@ claude -p --tools "" --restricted --safe-mode --strict-mcp-config \
   --include-partial-messages --model <model>
 ```
 
-What the airlock approves is the seat and model it grants, and the system
+What the flight director approves is the seat and model it grants, and the system
 prompt and request the loop wrote to the logbook, each passed verbatim. The
 rest of the command line is a constant of this driver's commit. So is the
 one paragraph added after the system prompt (below).
@@ -98,7 +98,7 @@ one paragraph added after the system prompt (below).
 ## From the logbook
 
 The driver runs is_driver_unit_take_loop: it writes a serving entry naming
-its run (systemd's `INVOCATION_ID`), subscribes to the airlock's decisions,
+its run (systemd's `INVOCATION_ID`), subscribes to the flight director's decisions,
 and takes each allow addressed to `claude-code-driver`. A take names the
 driver's user and a nonce made fresh for the process, so a call is acted on
 at most once per process. Then it:
@@ -179,7 +179,7 @@ sends the same `--effort` (an `ultra` grant and a `max` grant share one).
   `[tool failed]` or `[refused by the airlock: nothing ran]`. A failed or
   refused one is also marked `is_error`. Since the first line is always
   the driver's, a fetched page that says it was refused can't pass for the
-  airlock refusing it. The lines are chat_gpt_driver's own, so a model
+  flight director refusing it. The lines are chat_gpt_driver's own, so a model
   reads results the same way whichever driver serves it.
 - **All but the last message are only appended.** A user message goes with
   `shouldQuery: false`, which asks the model nothing; Claude Code
@@ -209,7 +209,7 @@ sends the same `--effort` (an `ultra` grant and a `max` grant share one).
   checks it too: any sign the model was asked before the last message is
   written (a model message starting, any assistant message, or an API
   failure) kills `claude`, stops the call partway and logs an alarm, since
-  the model was asked about a request the airlock did not decide. An API
+  the model was asked about a request the flight director did not decide. An API
   failure counts because an appended message sends no request, so a failure
   then means Claude Code asked the model anyway (claude_code_as_model's
   experiment 45).

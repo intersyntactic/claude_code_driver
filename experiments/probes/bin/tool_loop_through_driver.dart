@@ -40,7 +40,7 @@ Future<void> main() async {
     rounds:
     for (var round = 1; round <= rounds; round++) {
       print('round $round');
-      final turns = <ModelTurn>[
+      final turns = <ModelInputItem>[
         const UserSaid(
           'Fetch https://e.x/b. It names a note: read that note, then tell me '
           'in one sentence what it says.',
@@ -52,7 +52,7 @@ Future<void> main() async {
           seat,
           model,
           'You are an agent. Use the tools. Never guess.',
-          ModelRequest(tools: tools, turns: turns),
+          ModelRequest(tools: tools, items: turns),
         );
         final ms = sw.elapsedMilliseconds;
         switch (outcome) {

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.20.0
+
+- **Breaking:** reads the flight director's decisions, kind `flight-director-decision-on-action`, through `is_flight_director_entries` ^0.1.0. An older logbook's `airlock-decision-on-action` entries are not read. The model request and its pieces come from `is_agent_loop_entries` ^0.1.0. `is_airlock_api`, `is_logbook_format` and `is_shapes` are gone.
+- **Breaking:** on `is_model_vocabulary` ^0.8.0: the model's answer is a `ModelOutput`, and a request is `{tools, items}`, where it was `{tools, turns}`.
+- Text from Claude Code that JSON can't carry (a noncharacter or a lone surrogate) is kept with U+FFFD in place of each such character, so the call's outcome is still recorded. The same goes for what the driver itself failed on, which was cut to 2000 characters without it.
+- On `checked_json` ^0.7.5, `claude_code_as_model` ^0.3.1, `is_driver_unit_take_loop` ^0.6.0, `is_logbook_client` ^0.16.0, `is_logbook_vocabulary` ^0.11.0, `is_node_vocabulary` ^0.1.0 and `is_outcome_vocabulary` ^0.5.0. Needs Dart 3.14.
+
 ## 0.19.0
 
 - **Breaking:** on `claude_code_as_model` ^0.2.0 (`ClaudeCodeSignIn`, which `loadSignIns` returns and `ClaudeCodeDriver.start` takes, comes from it). The system prompt, with the driver's paragraph after it, goes to Claude Code in the `initialize` control request, not in a file named by `--system-prompt-file`, so it never touches disk. The model's request is byte-identical on Claude Code 2.1.311 and 2.1.332 (claude_code_as_model's experiment 50).

@@ -12,9 +12,9 @@ import 'claude_messages.dart';
 
 /// The Claude Code driver's asking: each call goes to the model through
 /// claude_code_as_model, signed in as the seat the call names, with every
-/// built-in tool switched off. The calls come from the logbook, as the airlock
-/// allows them (see `takeLoopOfAllowedModelCalls`). It runs as its own user, so
-/// a seat's token is readable by this process and no other.
+/// built-in tool switched off. The calls come from the logbook, as the flight
+/// director allows them (see `takeLoopOfAllowedModelCalls`). It runs as its
+/// own user, so a seat's token is readable by this process and no other.
 ///
 /// One call is one model turn: the tools offered and the items so far, which
 /// [messagesOf] turns into claude_code_as_model's messages. A request offering
@@ -304,7 +304,7 @@ final class ClaudeCodeDriver {
         !_same(initTools.toSet(), offered) &&
         (result is claude_code.Answered ||
             result is claude_code.ToolsProposed)) {
-      final why = 'claude code offered tools: ${initTools.join(' ')}';
+      final why = _kept('claude code offered tools: ${initTools.join(' ')}');
       log('ALARM: $why, and claude_code_as_model let it through');
       if (result case claude_code.Answered(kept: final kept?)) {
         await kept.end();
@@ -336,7 +336,7 @@ final class ClaudeCodeDriver {
     return outcome;
   }
 
-  /// [result] as the outcome the airlock reads. [window] is the context
+  /// [result] as the outcome the logbook keeps. [window] is the context
   /// window remembered for the call's seat and model, given to a proposal
   /// of tools, whose run ends before Claude Code says it.
   static Outcome<ModelOutput> _outcomeOf(
@@ -374,7 +374,7 @@ final class ClaudeCodeDriver {
         _planUsage(rateLimits),
       ),
     claude_code.Refused(:final why) => StoppedPartway(
-      why: 'claude: ${_words(_kept(why))}',
+      why: 'claude: ${_words(why)}',
       done: null,
     ),
     claude_code.Failed(:final why, asked: true) => StoppedPartway(
@@ -626,12 +626,15 @@ final class ClaudeCodeDriver {
   static bool _same(Set<String> a, Set<String> b) =>
       a.length == b.length && a.containsAll(b);
 
-  static String _clip(String s) =>
-      s.length <= 2000 ? s : '${s.substring(0, 2000)}…';
+  static String _clip(String s) => _cut(s, 2000);
 
   /// A refusal is kept for good, so a few words, not a body.
-  static String _words(String text) =>
-      text.length <= 200 ? text : '${text.substring(0, 200)}…';
+  static String _words(String text) => _cut(text, 200);
+
+  /// [text] as [_kept] keeps it, at most [most] code units and a `…`. Cut
+  /// first, since a cut can leave half a surrogate pair.
+  static String _cut(String text, int most) =>
+      _kept(text.length <= most ? text : '${text.substring(0, most)}…');
 
   /// Ends [kept], which no call has taken, and logs why and how long it
   /// waited.
