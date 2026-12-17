@@ -8,18 +8,18 @@ import 'package:test/test.dart';
 final secret = 'sk-ant-oat01-${'x' * 95}';
 
 void main() {
-  test('loads one sign-in per file, named for it', () async {
+  test('loads one credential per file, named for its account', () async {
     final dir = await Directory.systemTemp.createTemp('ccd-cred');
     addTearDown(() => dir.delete(recursive: true));
     File('${dir.path}/nick-claude-team').writeAsStringSync(
       jsonEncode({'kind': 'claude-code-setup-token', 'token': secret}),
     );
-    final loaded = await loadSignIns(dir);
+    final loaded = await loadCredentials(dir);
     expect(loaded.keys.map((k) => k.name), ['nick-claude-team']);
     expect(loaded.values.single, ClaudeCodeSetupToken.parse(secret));
 
     File('${dir.path}/Bad Name').writeAsStringSync('{}');
-    expect(() => loadSignIns(dir), throwsA(isA<FormatException>()));
+    expect(() => loadCredentials(dir), throwsA(isA<FormatException>()));
   });
 
   test('names the file whose credential is wrong, never its secret', () async {
@@ -29,7 +29,7 @@ void main() {
       '{"kind":"claude-code-setup-token","token":"$secret","x":1}',
     );
     expect(
-      () => loadSignIns(dir),
+      () => loadCredentials(dir),
       throwsA(
         isA<FormatException>().having(
           (e) => e.message,

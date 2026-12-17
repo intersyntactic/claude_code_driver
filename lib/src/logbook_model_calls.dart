@@ -43,7 +43,7 @@ final class ModelCallToTake {
   /// The [ModelRequestFromPieces] entry that holds what is sent.
   final EntryId request;
 
-  /// The sign-in, model and effort the call goes out as.
+  /// The account, model and effort the call goes out as.
   final CallSettingsGranted granted;
 
   /// [entry] read as a model call allowed to [claudeCodeDriver]. Null when
@@ -180,9 +180,9 @@ Future<Outcome<ModelOutput>> askAsAllowed(
 }) async {
   switch (await readModelRequestTexts(call, get)) {
     case Ran(output: (:final systemPrompt, :final request)):
-      final ModelAndSignIn(:signIn, :model) = call.granted.settings;
+      final ModelAndAccount(:account, :model) = call.granted.settings;
       return driver.ask(
-        signIn,
+        account,
         model,
         systemPrompt,
         request,

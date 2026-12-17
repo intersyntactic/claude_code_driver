@@ -52,7 +52,7 @@ final user = UserId.parse(1001)!;
 final someoneElse = UserId.parse(1002)!;
 
 final startingModel = CallGoesAsStartingModel(
-  ModelAndSignIn(signIn: seat, model: haiku),
+  ModelAndAccount(account: seat, model: haiku),
   rules: rules,
 );
 
@@ -138,7 +138,7 @@ void main() {
       expect(call.trajectory, trajectory);
       expect(call.proposed, allow.proposed);
       expect(call.request, wellFormed.request.entryId);
-      expect(call.granted.settings.signIn, seat);
+      expect(call.granted.settings.account, seat);
       expect(call.granted.settings.model, haiku);
       expect(call.granted.effort, isNull);
       expect(logged, isEmpty);
@@ -521,7 +521,7 @@ void main() {
         person: PersonName.parse('nick')!,
         row: RuleName.parse('models')!,
         rules: rules,
-        settings: ModelAndSignIn(signIn: seat, model: haiku),
+        settings: ModelAndAccount(account: seat, model: haiku),
         effortChosen: effort,
       ),
       decision: entryIdOf('allowed choice'),

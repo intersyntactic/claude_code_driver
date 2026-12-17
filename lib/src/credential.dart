@@ -1,26 +1,26 @@
 import 'dart:io';
 
+import 'package:is_account_vocabulary/is_account_vocabulary.dart';
 import 'package:claude_code_as_model/claude_code_as_model.dart';
-import 'package:is_model_vocabulary/is_model_vocabulary.dart';
 
-/// Every file in [directory], each a sign-in's credential named for its
-/// model sign-in: what systemd's LoadCredential leaves in
+/// Every file in [directory], each an account's credential named for the
+/// account: what systemd's LoadCredential leaves in
 /// `$CREDENTIALS_DIRECTORY`. A [FormatException] names the file that is
 /// wrong and why, never its secret.
-Future<Map<ModelSignInName, ClaudeCodeSignIn>> loadSignIns(
+Future<Map<Account, ClaudeCodeSignIn>> loadCredentials(
   Directory directory,
 ) async {
-  final loaded = <ModelSignInName, ClaudeCodeSignIn>{};
+  final loaded = <Account, ClaudeCodeSignIn>{};
   await for (final file in directory.list()) {
     if (file is! File) continue;
     final name = file.uri.pathSegments.last;
-    final signIn =
-        ModelSignInName.parse(name) ??
-        (throw FormatException('not a model sign-in name', name));
+    final account =
+        Account.parse(name) ??
+        (throw FormatException('not an account name', name));
     try {
-      loaded[signIn] = ClaudeCodeSignIn.parse(await file.readAsString());
+      loaded[account] = ClaudeCodeSignIn.parse(await file.readAsString());
     } on FormatException catch (e) {
-      throw FormatException('$signIn: ${e.message}');
+      throw FormatException('$account: ${e.message}');
     }
   }
   return loaded;

@@ -16,7 +16,7 @@
 ///
 /// `CLAUDE_CODE_DRIVER_CLAUDE` is the `claude` executable, `claude` on PATH
 /// when unset; it must be 2.1.311 or later.
-/// `CLAUDE_CODE_DRIVER_SPARES` is how many combinations of sign-in, model
+/// `CLAUDE_CODE_DRIVER_SPARES` is how many combinations of account, model
 /// and system prompt keep a `claude` started and waiting, 0 when unset.
 /// `CLAUDE_CODE_DRIVER_LIVE_SESSIONS` is how many `claude`s are kept running
 /// for their trajectory's next step, 0 when unset.
@@ -33,6 +33,7 @@ library;
 import 'dart:async';
 import 'dart:io';
 
+import 'package:is_account_vocabulary/is_account_vocabulary.dart';
 import 'package:claude_code_as_model/claude_code_as_model.dart';
 import 'package:is_claude_code_driver/is_claude_code_driver.dart';
 import 'package:is_driver_unit_take_loop/is_driver_unit_take_loop.dart'
@@ -40,7 +41,6 @@ import 'package:is_driver_unit_take_loop/is_driver_unit_take_loop.dart'
 import 'package:is_logbook_client/is_logbook_client.dart';
 import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart'
     show DriverName, UserId;
-import 'package:is_model_vocabulary/is_model_vocabulary.dart';
 
 Future<void> main() async {
   // Watched before anything else, so a stop during start-up is caught
@@ -67,7 +67,7 @@ Future<void> main() async {
   final run =
       UnitRun.fromEnvironment(env) ??
       _fail('INVOCATION_ID is not a run id (${env['INVOCATION_ID']})');
-  final [readSocket, writeSocket, credentials] = [
+  final [readSocket, writeSocket, credentialsFolder] = [
     for (final name in [
       'LOGBOOK_READ_SOCKET',
       'LOGBOOK_WRITE_SOCKET',
@@ -95,17 +95,17 @@ Future<void> main() async {
     env,
     'CLAUDE_CODE_DRIVER_SPARE_LIFETIME_SECONDS',
   );
-  final Map<ModelSignInName, ClaudeCodeSignIn> signIns;
+  final Map<Account, ClaudeCodeSignIn> credentials;
   try {
-    signIns = await loadSignIns(Directory(credentials));
+    credentials = await loadCredentials(Directory(credentialsFolder));
   } on Exception catch (e) {
     _fail('$e');
   }
-  if (signIns.isEmpty) _fail('no model sign-ins in $credentials');
+  if (credentials.isEmpty) _fail('no credentials in $credentialsFolder');
   final ClaudeCodeDriver driver;
   try {
     driver = await ClaudeCodeDriver.start(
-      signIns,
+      credentials,
       claude: claude,
       spares: spares,
       spareLifetime: spareLifetime,
@@ -127,7 +127,7 @@ Future<void> main() async {
   stdout.writeln(
     'taking model calls allowed to ${claudeCodeDriver.name} from the '
     'logbook as uid $number, run ${run.id}, claude $version, '
-    'model sign-ins: ${signIns.keys.join(' ')}, '
+    'accounts: ${credentials.keys.join(' ')}, '
     'spares: $spares for ${spareLifetime.inSeconds}s, '
     'live sessions: $liveSessions for ${sessionLifetime.inSeconds}s',
   );

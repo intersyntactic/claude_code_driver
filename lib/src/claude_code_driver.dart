@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:is_account_vocabulary/is_account_vocabulary.dart';
 import 'package:checked_json/checked_json.dart'
     show replaceNonInterchangeCharacters;
 import 'package:claude_code_as_model/claude_code_as_model.dart' as claude_code;
@@ -30,7 +31,7 @@ import 'claude_messages.dart';
 /// Anthropic: Claude Code adds context of its own.
 final class ClaudeCodeDriver {
   ClaudeCodeDriver._(
-    this._signIns,
+    this._credentials,
     this._launcher,
     this._limit,
     this._spares,
@@ -42,11 +43,11 @@ final class ClaudeCodeDriver {
     this._work,
   );
 
-  /// Asks the model as the seats in [signIns]. [claude] is the `claude`
+  /// Asks the model as the seats in [credentials]. [claude] is the `claude`
   /// executable, by path or by name on [path], 2.1.311 or later; [limit] is
   /// how long one call may run.
   ///
-  /// [spares] is how many combinations of sign-in, model, system prompt and
+  /// [spares] is how many combinations of account, model, system prompt and
   /// tools are kept warm: after a call, a `claude` for the same four is
   /// started and left waiting, so the next such call skips Claude Code's
   /// startup. None by default. A spare older than [spareLifetime] by
@@ -63,7 +64,7 @@ final class ClaudeCodeDriver {
   /// config and system prompt in, a new one in the system temp folder by
   /// default.
   static Future<ClaudeCodeDriver> start(
-    Map<ModelSignInName, claude_code.ClaudeCodeSignIn> signIns, {
+    Map<Account, claude_code.ClaudeCodeSignIn> credentials, {
     String claude = 'claude',
     String? path,
     Duration limit = const Duration(minutes: 10),
@@ -82,7 +83,7 @@ final class ClaudeCodeDriver {
     final work = await Directory.systemTemp.createTemp(workingFolderPrefix);
     final say = log ?? _silent;
     return ClaudeCodeDriver._(
-      Map.unmodifiable(signIns),
+      Map.unmodifiable(credentials),
       claude_code.ClaudeCodeLauncher(
         workingFolder: work,
         executable: claude,
@@ -102,13 +103,13 @@ final class ClaudeCodeDriver {
     );
   }
 
-  final Map<ModelSignInName, claude_code.ClaudeCodeSignIn> _signIns;
+  final Map<Account, claude_code.ClaudeCodeSignIn> _credentials;
 
   /// How every `claude` is started: the executable, its flags, the working
   /// folder, the call folder and the log.
   final claude_code.ClaudeCodeLauncher _launcher;
 
-  /// How many combinations of sign-in, model, system prompt and tools keep
+  /// How many combinations of account, model, system prompt and tools keep
   /// a spare, and how long one may wait before it is replaced.
   final int _spares;
   final Duration _spareLifetime;
@@ -132,7 +133,7 @@ final class ClaudeCodeDriver {
   /// Each seat and model's context window, as its latest whole reply said.
   /// Claude Code names the window only in a run's result, so a proposal of
   /// tools, which ends before one, is given the window remembered here.
-  final _contextWindows = <(ModelSignInName, ModelName), int>{};
+  final _contextWindows = <(Account, ModelName), int>{};
 
   var _closed = false;
 
@@ -177,7 +178,7 @@ final class ClaudeCodeDriver {
     await _work.delete(recursive: true);
   }
 
-  /// Asks [model] as the seat [signIn] at [effort], given [systemPrompt] and
+  /// Asks [model] as the seat [account] at [effort], given [systemPrompt] and
   /// [request]. No [effort] is the model's own default. The reply comes
   /// whole in the outcome: streamed text can be retracted when Claude Code
   /// retries, so none is handed out before it is final.
@@ -187,14 +188,14 @@ final class ClaudeCodeDriver {
   /// have been asked. Thrown, it would end the driver process, and the
   /// next one would ask again.
   Future<Outcome<ModelOutput>> ask(
-    ModelSignInName signIn,
+    Account account,
     ModelName model,
     String systemPrompt,
     ModelRequest request, {
     Effort? effort,
   }) async {
     try {
-      return await _ask(signIn, model, systemPrompt, request, effort: effort);
+      return await _ask(account, model, systemPrompt, request, effort: effort);
     } on Object catch (e) {
       final why = 'the driver failed: ${_clip('$e')}';
       _log('ALARM: $why');
@@ -203,14 +204,14 @@ final class ClaudeCodeDriver {
   }
 
   Future<Outcome<ModelOutput>> _ask(
-    ModelSignInName signIn,
+    Account account,
     ModelName model,
     String systemPrompt,
     ModelRequest request, {
     required Effort? effort,
   }) async {
-    final secret = _signIns[signIn];
-    if (secret == null) return NothingRan('no model sign-in $signIn');
+    final secret = _credentials[account];
+    if (secret == null) return NothingRan('no credential for $account');
     if (request.namedTools.isNotEmpty) {
       return const NothingRan('not a request: $namedToolsRefused');
     }
@@ -246,8 +247,8 @@ final class ClaudeCodeDriver {
       systemPrompt: '$systemPrompt\n\n$aboutClaudeCode',
       tools: tools,
     );
-    final key = (signIn, setup);
-    final call = '$signIn $model';
+    final key = (account, setup);
+    final call = '$account $model';
     void log(String line) => _log('$call: $line');
     final keep = _liveSessions > 0 && !_closed;
 
@@ -276,7 +277,10 @@ final class ClaudeCodeDriver {
         }
       }
       if (_spares > 0) {
-        _inBackground(() => _keepSpare(key), '$signIn $model: keeping a spare');
+        _inBackground(
+          () => _keepSpare(key),
+          '$account $model: keeping a spare',
+        );
       }
       final (planted, question) = switch (messages) {
         [...final planted, final claude_code.UserMessage question] => (
@@ -316,9 +320,9 @@ final class ClaudeCodeDriver {
     if (result case claude_code.Answered(
       usage: claude_code.RunUsage(contextWindow: final window?),
     )) {
-      _contextWindows[(signIn, model)] = window;
+      _contextWindows[(account, model)] = window;
     }
-    final outcome = _outcomeOf(result, _contextWindows[(signIn, model)]);
+    final outcome = _outcomeOf(result, _contextWindows[(account, model)]);
     if (result case claude_code.Answered(kept: final kept?)) {
       if (_closed) {
         await kept.end();
@@ -605,14 +609,14 @@ final class ClaudeCodeDriver {
   /// Starts a spare for [key] and leaves it waiting, ending the one it
   /// replaces and the least recently used beyond [_spares].
   Future<void> _keepSpare(_KeepKey key) async {
-    final (signIn, setup) = key;
+    final (account, setup) = key;
     final claude_code.WaitingClaude claude;
     switch (await claude_code.WaitingClaude.start(setup, _launcher)) {
       case claude_code.Started(claude: final started):
         claude = started;
       case claude_code.NotStarted(:final why) ||
           claude_code.NotStartedFolderLeft(:final why):
-        _log('$signIn ${setup.model}: no spare: $why');
+        _log('$account ${setup.model}: no spare: $why');
         return;
     }
     final spare = _Kept(claude, key, _clock());
@@ -670,22 +674,22 @@ final class ClaudeCodeDriver {
     _KeptAs keptAs,
     _KeptEnded why,
   ) {
-    final (signIn, setup) = kept.key;
+    final (account, setup) = kept.key;
     final waited = _clock().difference(kept.since);
     final minutes = waited.inMinutes;
     final seconds = waited.inSeconds % 60;
     _log(
-      '$signIn ${setup.model}: ended a kept ${keptAs.name} that waited '
+      '$account ${setup.model}: ended a kept ${keptAs.name} that waited '
       '$minutes min $seconds s: ${why.reason}',
     );
     return kept.end();
   }
 }
 
-/// Which spares and sessions a call can use: they share its sign-in and
+/// Which spares and sessions a call can use: they share its account and
 /// claude_code_as_model's setup (secret, model, system prompt and tools), all
 /// fixed when `claude` starts.
-typedef _KeepKey = (ModelSignInName, claude_code.ClaudeCodeSetup);
+typedef _KeepKey = (Account, claude_code.ClaudeCodeSetup);
 
 /// A `claude` the driver keeps for a later call: a spare or a live
 /// session, since when it has waited, and its lifetime's timer.
