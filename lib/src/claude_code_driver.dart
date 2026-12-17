@@ -64,7 +64,7 @@ final class ClaudeCodeDriver {
   /// config and system prompt in, a new one in the system temp folder by
   /// default.
   static Future<ClaudeCodeDriver> start(
-    Map<Account, claude_code.ClaudeCodeSignIn> credentials, {
+    Map<Account, claude_code.ClaudeCodeCredential> credentials, {
     String claude = 'claude',
     String? path,
     Duration limit = const Duration(minutes: 10),
@@ -103,7 +103,7 @@ final class ClaudeCodeDriver {
     );
   }
 
-  final Map<Account, claude_code.ClaudeCodeSignIn> _credentials;
+  final Map<Account, claude_code.ClaudeCodeCredential> _credentials;
 
   /// How every `claude` is started: the executable, its flags, the working
   /// folder, the call folder and the log.
@@ -241,7 +241,7 @@ final class ClaudeCodeDriver {
       }
     }
     final setup = claude_code.ClaudeCodeSetup(
-      signIn: secret,
+      credential: secret,
       model: claudeModel,
       effort: claudeEffort,
       systemPrompt: '$systemPrompt\n\n$aboutClaudeCode',

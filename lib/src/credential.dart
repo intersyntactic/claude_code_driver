@@ -7,10 +7,10 @@ import 'package:claude_code_as_model/claude_code_as_model.dart';
 /// account: what systemd's LoadCredential leaves in
 /// `$CREDENTIALS_DIRECTORY`. A [FormatException] names the file that is
 /// wrong and why, never its secret.
-Future<Map<Account, ClaudeCodeSignIn>> loadCredentials(
+Future<Map<Account, ClaudeCodeCredential>> loadCredentials(
   Directory directory,
 ) async {
-  final loaded = <Account, ClaudeCodeSignIn>{};
+  final loaded = <Account, ClaudeCodeCredential>{};
   await for (final file in directory.list()) {
     if (file is! File) continue;
     final name = file.uri.pathSegments.last;
@@ -18,7 +18,7 @@ Future<Map<Account, ClaudeCodeSignIn>> loadCredentials(
         Account.parse(name) ??
         (throw FormatException('not an account name', name));
     try {
-      loaded[account] = ClaudeCodeSignIn.parse(await file.readAsString());
+      loaded[account] = ClaudeCodeCredential.parse(await file.readAsString());
     } on FormatException catch (e) {
       throw FormatException('$account: ${e.message}');
     }

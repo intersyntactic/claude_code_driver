@@ -95,7 +95,7 @@ Future<void> main() async {
     env,
     'CLAUDE_CODE_DRIVER_SPARE_LIFETIME_SECONDS',
   );
-  final Map<Account, ClaudeCodeSignIn> credentials;
+  final Map<Account, ClaudeCodeCredential> credentials;
   try {
     credentials = await loadCredentials(Directory(credentialsFolder));
   } on Exception catch (e) {
