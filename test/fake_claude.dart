@@ -10,7 +10,7 @@ import 'package:is_model_vocabulary/is_model_vocabulary.dart';
 import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart' show UserId;
 import 'package:test/test.dart';
 
-final seat = Account.parse('nick-claude-team')!;
+final teamAccount = Account.parse('nick-claude-team')!;
 final haiku = ModelName.parse('claude-haiku-5-5')!;
 final token = ClaudeCodeSetupToken.parse('sk-ant-oat01-${'a' * 95}')!;
 final me = UserId.parse(
@@ -33,7 +33,7 @@ String delta(String text) => jsonEncode({
   },
 });
 
-/// A seat's rate limits as Claude Code reports them: [status] overall, and
+/// An account's rate limits as Claude Code reports them: [status] overall, and
 /// its five-hour and seven-day windows when given, each a status and
 /// utilisation.
 String rateLimit({
@@ -409,7 +409,7 @@ done
     List<String>? log,
     void Function(String line)? onLog,
   }) async => driver = await ClaudeCodeDriver.start(
-    {seat: token},
+    {teamAccount: token},
     claude: claude,
     path: '/usr/bin:/bin',
     limit: limit,
@@ -431,7 +431,7 @@ bool alive(String pid) => Process.runSync('kill', ['-0', pid]).exitCode == 0;
 Matcher loggedEndedKept(String keptAs, String reason) => anyElement(
   matches(
     RegExp(
-      '^${RegExp.escape('$seat $haiku: ended a kept $keptAs that waited ')}'
+      '^${RegExp.escape('$teamAccount $haiku: ended a kept $keptAs that waited ')}'
       r'\d+ min \d+ s: '
       '${RegExp.escape(reason)}\$',
     ),
@@ -446,7 +446,7 @@ Future<Outcome<ModelOutput>> call(
   String systemPrompt = 'You are Cam.',
   String request = '[{"role":"user","content":"hello"}]',
 }) => driver.ask(
-  account ?? seat,
+  account ?? teamAccount,
   model ?? haiku,
   systemPrompt,
   requestFrom(request),

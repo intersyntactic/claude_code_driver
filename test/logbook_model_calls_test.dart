@@ -52,7 +52,7 @@ final user = UserId.parse(1001)!;
 final someoneElse = UserId.parse(1002)!;
 
 final startingModel = CallGoesAsStartingModel(
-  ModelAndAccount(account: seat, model: haiku),
+  ModelAndAccount(account: teamAccount, model: haiku),
   rules: rules,
 );
 
@@ -138,7 +138,7 @@ void main() {
       expect(call.trajectory, trajectory);
       expect(call.proposed, allow.proposed);
       expect(call.request, wellFormed.request.entryId);
-      expect(call.granted.settings.account, seat);
+      expect(call.granted.settings.account, teamAccount);
       expect(call.granted.settings.model, haiku);
       expect(call.granted.effort, isNull);
       expect(logged, isEmpty);
@@ -497,7 +497,7 @@ void main() {
       items: const [UserSaid('Hi')],
     ).encode();
 
-    test('asks the granted seat and model, with the texts read', () async {
+    test('asks the granted account and model, with the texts read', () async {
       final driver = await fake.start(
         fake.script([init([]), delta('Hello'), result('Hello')]),
       );
@@ -521,7 +521,7 @@ void main() {
         person: PersonName.parse('nick')!,
         row: RuleName.parse('models')!,
         rules: rules,
-        settings: ModelAndAccount(account: seat, model: haiku),
+        settings: ModelAndAccount(account: teamAccount, model: haiku),
         effortChosen: effort,
       ),
       decision: entryIdOf('allowed choice'),
