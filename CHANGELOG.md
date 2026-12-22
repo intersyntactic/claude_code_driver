@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.20.1
+
+- On `claude_code_as_model` ^0.4.2: when a run doesn't end in a whole answer, the journal line says how it ended and why (`run ended, refused: …; claude code stopped by the package, exit -9`), where it said only `claude code exited -9:`. The package kills `claude` itself to end most runs, so the exit code alone read as an outside kill.
+
 ## 0.20.0
 
 - **Breaking:** reads the flight director's decisions, kind `flight-director-decision-on-action`, through `is_flight_director_entries` ^0.4.0, and acts only on an allow addressed to this driver. An older logbook's `airlock-decision-on-action` entries are not read. The model request and its pieces come from `is_agent_loop_entries` ^0.4.0. `is_airlock_api`, `is_logbook_format` and `is_shapes` are gone.
