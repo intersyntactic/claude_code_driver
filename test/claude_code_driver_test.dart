@@ -923,7 +923,7 @@ void main() {
     );
   });
 
-  test('a proposal reports the window its seat and model last replied '
+  test('a proposal reports the window its account and model last replied '
       'with', () async {
     String proposes() => fake.script(
       [
@@ -999,7 +999,7 @@ void main() {
     expect(reply.planUsage, isNull, reason: 'no rate-limit event came');
   });
 
-  test('reports the seat\'s plan usage from claude\'s rate-limit '
+  test('reports the account\'s plan usage from claude\'s rate-limit '
       'event', () async {
     final outcome = await ask(
       fake.script([

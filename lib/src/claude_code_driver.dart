@@ -12,10 +12,10 @@ import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
 import 'claude_messages.dart';
 
 /// The Claude Code driver's asking: each call goes to the model through
-/// claude_code_as_model, signed in as the seat the call names, with every
+/// claude_code_as_model, under the account the call names, with every
 /// built-in tool switched off. The calls come from the logbook, as the flight
 /// director allows them (see `takeLoopOfAllowedModelCalls`). It runs as its
-/// own user, so a seat's token is readable by this process and no other.
+/// own user, so an account's credential is readable by this process and no other.
 ///
 /// One call is one model turn: the tools offered and the items so far, which
 /// [messagesOf] turns into claude_code_as_model's messages. A request offering
@@ -43,7 +43,7 @@ final class ClaudeCodeDriver {
     this._work,
   );
 
-  /// Asks the model as the seats in [credentials]. [claude] is the `claude`
+  /// Asks the model as the accounts in [credentials]. [claude] is the `claude`
   /// executable, by path or by name on [path], 2.1.311 or later; [limit] is
   /// how long one call may run.
   ///
@@ -130,7 +130,7 @@ final class ClaudeCodeDriver {
   /// The idle sessions, least recently used first.
   final _idle = <_Kept<claude_code.AnsweredClaude>>[];
 
-  /// Each seat and model's context window, as its latest whole reply said.
+  /// Each account and model's context window, as its latest whole reply said.
   /// Claude Code names the window only in a run's result, so a proposal of
   /// tools, which ends before one, is given the window remembered here.
   final _contextWindows = <(Account, ModelName), int>{};
@@ -178,7 +178,7 @@ final class ClaudeCodeDriver {
     await _work.delete(recursive: true);
   }
 
-  /// Asks [model] as the seat [account] at [effort], given [systemPrompt] and
+  /// Asks [model] as [account] at [effort], given [systemPrompt] and
   /// [request]. No [effort] is the model's own default. The reply comes
   /// whole in the outcome: streamed text can be retracted when Claude Code
   /// retries, so none is handed out before it is final.
@@ -210,8 +210,8 @@ final class ClaudeCodeDriver {
     ModelRequest request, {
     required Effort? effort,
   }) async {
-    final secret = _credentials[account];
-    if (secret == null) return NothingRan('no credential for $account');
+    final credential = _credentials[account];
+    if (credential == null) return NothingRan('no credential for $account');
     if (request.namedTools.isNotEmpty) {
       return const NothingRan('not a request: $namedToolsRefused');
     }
@@ -241,7 +241,7 @@ final class ClaudeCodeDriver {
       }
     }
     final setup = claude_code.ClaudeCodeSetup(
-      credential: secret,
+      credential: credential,
       model: claudeModel,
       effort: claudeEffort,
       systemPrompt: '$systemPrompt\n\n$aboutClaudeCode',
@@ -343,7 +343,7 @@ final class ClaudeCodeDriver {
   }
 
   /// [result] as the outcome the logbook keeps. [window] is the context
-  /// window remembered for the call's seat and model, given to a proposal
+  /// window remembered for the call's account and model, given to a proposal
   /// of tools, whose run ends before Claude Code says it.
   static Outcome<ModelOutput> _outcomeOf(
     claude_code.RunResult result,
@@ -439,7 +439,7 @@ final class ClaudeCodeDriver {
     );
   }
 
-  /// Claude Code's last rate-limit report in the run as the seat's plan
+  /// Claude Code's last rate-limit report in the run as the account's plan
   /// usage; null when it sent none, or one with nothing in it.
   static PlanUsage? _planUsage(claude_code.RateLimits? limits) {
     if (limits == null) return null;
@@ -687,7 +687,7 @@ final class ClaudeCodeDriver {
 }
 
 /// Which spares and sessions a call can use: they share its account and
-/// claude_code_as_model's setup (secret, model, system prompt and tools), all
+/// claude_code_as_model's setup (credential, model, system prompt and tools), all
 /// fixed when `claude` starts.
 typedef _KeepKey = (Account, claude_code.ClaudeCodeSetup);
 
@@ -701,7 +701,7 @@ final class _Kept<C extends claude_code.HeldClaude> {
   final DateTime since;
 
   /// Ends it once it has waited its lifetime: a kept `claude` holds memory
-  /// and its seat's token whether or not another call comes.
+  /// and its account's credential whether or not another call comes.
   Timer? _expiry;
 
   /// Runs [expire] after [lifetime] unless it is taken or ended first.
