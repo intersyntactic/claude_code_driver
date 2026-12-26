@@ -181,6 +181,12 @@ sends the same `--effort` (an `ultra` grant and a `max` grant share one).
   always the driver's, a fetched page that says it was refused can't pass
   for the flight director refusing it. The lines are chat_gpt_driver's own, so a model
   reads results the same way whichever driver serves it.
+- **A result's images go after its text**, in order, as image blocks of the
+  same `tool_result` (PNG, JPEG, GIF or WebP, as the image's own first
+  bytes say). When Claude Code can't process an image, it drops it and
+  asks again without saying which. The model's reply may then describe an
+  image it never saw, so the call stops partway saying so, and the driver
+  logs it.
 - **All but the last message are only appended.** A user message goes with
   `shouldQuery: false`, which asks the model nothing; Claude Code
   acknowledges it with a result that spent no time on the API and used no

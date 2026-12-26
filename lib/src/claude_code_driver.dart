@@ -322,17 +322,36 @@ final class ClaudeCodeDriver {
     )) {
       _contextWindows[(account, model)] = window;
     }
-    final outcome = _outcomeOf(result, _contextWindows[(account, model)]);
+    // Claude Code dropped an image it could not process and asked again
+    // without saying which, so the reply may describe an image the model
+    // never saw.
+    final removed = _imagesRemoved(result);
+    final Outcome<ModelOutput> outcome;
+    if (removed != null) {
+      final why =
+          'claude code removed an image it could not process '
+          '(${removed.wire ?? 'no reason given'}), so the model answered '
+          'without it';
+      log('$account $model: $why');
+      outcome = StoppedPartway(why: why, done: null);
+    } else {
+      outcome = _outcomeOf(result, _contextWindows[(account, model)]);
+    }
     if (result case claude_code.Answered(kept: final kept?)) {
-      if (_closed) {
+      // A session whose conversation lost an image is not continued.
+      if (_closed || removed != null) {
         await kept.end();
       } else {
         _keepSession(_Kept(kept, key, _clock()));
       }
     }
     if (folderLeft != null) {
+      final left = 'claude\'s folder ${folderLeft.path} could not be deleted';
       return StoppedPartway(
-        why: 'claude\'s folder ${folderLeft.path} could not be deleted',
+        why: switch (outcome) {
+          StoppedPartway(:final why) => '$why; $left',
+          Ran() || NothingRan() => left,
+        },
         done: switch (outcome) {
           Ran(:final output) => output,
           NothingRan() || StoppedPartway() => null,
@@ -341,6 +360,16 @@ final class ClaudeCodeDriver {
     }
     return outcome;
   }
+
+  /// Why Claude Code removed an image from [result]'s conversation, or null
+  /// when it removed none.
+  static claude_code.MediaRemovalReason? _imagesRemoved(
+    claude_code.RunResult result,
+  ) => switch (result) {
+    claude_code.Answered(:final mediaRemoved) ||
+    claude_code.ToolsProposed(:final mediaRemoved) => mediaRemoved,
+    _ => null,
+  };
 
   /// [result] as the outcome the logbook keeps. [window] is the context
   /// window remembered for the call's seat and model, given to a proposal
