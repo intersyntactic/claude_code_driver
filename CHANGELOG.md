@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.0
+
+- A tool result's images go to the model, after its text, as image blocks of the same `tool_result`. Before, a request with any was refused as `NothingRan`.
+- When Claude Code drops an image it can't process and asks again without it, the call stops partway, `claude code removed an image it could not process (<reason>), so the model answered without it`, and the driver logs the same line. The reply could otherwise describe an image the model never saw.
+- On `claude_code_as_model` ^0.4.2: when a run doesn't end in a whole answer, the journal line says how it ended and why, where it said only `claude code exited -9:`.
+
 ## 0.20.0
 
 - **Breaking:** reads the flight director's decisions, kind `flight-director-decision-on-action`, through `is_flight_director_entries` ^0.4.0, and acts only on an allow addressed to this driver. An older logbook's `airlock-decision-on-action` entries are not read. The model request and its pieces come from `is_agent_loop_entries` ^0.4.0. `is_airlock_api`, `is_logbook_format` and `is_shapes` are gone.

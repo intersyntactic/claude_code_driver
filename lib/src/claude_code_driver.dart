@@ -317,6 +317,20 @@ final class ClaudeCodeDriver {
       }
       return StoppedPartway(why: why, done: null);
     }
+    // Claude Code dropped an image it could not process and asked again
+    // without saying which, so the reply may describe an image the model
+    // never saw.
+    if (_imagesRemoved(result) case final reason?) {
+      final why =
+          'claude code removed an image it could not process '
+          '(${reason.wire ?? 'no reason given'}), so the model answered '
+          'without it';
+      log('$account $model: $why');
+      if (result case claude_code.Answered(kept: final kept?)) {
+        await kept.end();
+      }
+      return StoppedPartway(why: why, done: null);
+    }
     if (result case claude_code.Answered(
       usage: claude_code.RunUsage(contextWindow: final window?),
     )) {
@@ -341,6 +355,16 @@ final class ClaudeCodeDriver {
     }
     return outcome;
   }
+
+  /// Why Claude Code removed an image from [result]'s conversation, or null
+  /// when it removed none.
+  static claude_code.MediaRemovalReason? _imagesRemoved(
+    claude_code.RunResult result,
+  ) => switch (result) {
+    claude_code.Answered(:final mediaRemoved) ||
+    claude_code.ToolsProposed(:final mediaRemoved) => mediaRemoved,
+    _ => null,
+  };
 
   /// [result] as the outcome the logbook keeps. [window] is the context
   /// window remembered for the call's seat and model, given to a proposal
