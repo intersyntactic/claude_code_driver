@@ -169,16 +169,22 @@ const ranLine = '[tool ran]';
 const failedLine = '[tool failed]';
 const refusedLine = '[refused by the flight director: nothing ran]';
 
-/// [result] as the text of a `tool_result`; its images go beside it
-/// ([toolResultImages]).
+/// [result] as the text of a `tool_result`. A withheld image's placeholder
+/// follows the text, one a line in the images' order; a shown image goes
+/// beside it ([toolResultImages]).
 String toolResultText(ToolResult result) => switch (result) {
-  ToolRan(:final text) => '$ranLine\n$text',
+  ToolRan(:final text, :final images) => [
+    '$ranLine\n$text',
+    for (final image in images)
+      if (image case final WithheldImage withheld) withheld.placeholder,
+  ].join('\n'),
   ToolFailed(:final text) => '$failedLine\n$text',
   ToolRefused(:final why) => '$refusedLine\n$why',
 };
 
-/// The images [result] answered with, in order, as Claude Code takes them;
-/// none for a failed or refused tool. Both packages read an image the same
+/// The shown images [result] answered with, in order, as Claude Code takes
+/// them: none for a failed or refused tool, and none for a withheld image,
+/// whose placeholder is in the text. Both packages read an image the same
 /// way (its format from its first bytes, its canonical base64), so one that
 /// doesn't carry over is a [FormatException] naming [item].
 List<claude_code.ToolResultImage> toolResultImages(
@@ -187,10 +193,11 @@ List<claude_code.ToolResultImage> toolResultImages(
 ) => switch (result) {
   ToolRan(:final images) => [
     for (final (n, image) in images.indexed)
-      claude_code.ToolResultImage.fromBase64(image.base64Text) ??
-          (throw FormatException(
-            'item $item: image $n is not one Claude Code can take',
-          )),
+      if (image case final ToolImage shown)
+        claude_code.ToolResultImage.fromBase64(shown.base64Text) ??
+            (throw FormatException(
+              'item $item: image $n is not one Claude Code can take',
+            )),
   ],
   ToolFailed() || ToolRefused() => const [],
 };

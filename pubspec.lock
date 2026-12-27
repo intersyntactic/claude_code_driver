@@ -269,10 +269,10 @@ packages:
     dependency: "direct main"
     description:
       name: is_model_vocabulary
-      sha256: "2cac5f02765ed415b9e43714aea7eafa7fe82a383018dfa8f9bd602b8d33a503"
+      sha256: aa06e313fdc159f37ab73a2fbc2190aba7feede53033fda2746a63d72d77f095
       url: "https://pub.dev"
     source: hosted
-    version: "0.10.0"
+    version: "0.11.0"
   is_node_vocabulary:
     dependency: "direct main"
     description:
