@@ -6,6 +6,7 @@ library;
 
 export 'src/claude_code_driver.dart' show ClaudeCodeDriver;
 export 'src/credential.dart' show loadCredentials;
+export 'src/live_text_sender.dart' show LiveTextSender, PassesLiveText;
 export 'src/logbook_model_calls.dart'
     show
         GetsEntry,

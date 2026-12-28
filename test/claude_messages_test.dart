@@ -70,26 +70,71 @@ void main() {
     );
   });
 
-  test('refuses a tool result with images, which it does not send', () {
+  test('sends a tool result\'s images after its text, in order', () {
     final png = ToolImage.fromBytes(const [
       0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, //
     ])!;
-    expect(
-      () => messagesOf([
-        const UserSaid('look'),
-        AgentCalledTools(text: '', calls: [called('toolu_a')]),
-        ToolAnswered(
-          callId: ToolCallId.parse('toolu_a')!,
-          result: ToolRan.withImages('the screen', [png]),
-        ),
-      ]),
-      throwsA(
-        isA<FormatException>().having(
-          (e) => e.message,
-          'message',
-          contains('images'),
-        ),
+    final jpeg = ToolImage.fromBytes(const [0xFF, 0xD8, 0xFF, 0xE0])!;
+    final messages = messagesOf([
+      const UserSaid('look'),
+      AgentCalledTools(text: '', calls: [called('toolu_a')]),
+      ToolAnswered(
+        callId: ToolCallId.parse('toolu_a')!,
+        result: ToolRan.withImages('the screen', [png, jpeg]),
       ),
+    ]);
+    expect(messages.last.content.first, {
+      'type': 'tool_result',
+      'tool_use_id': 'toolu_a',
+      'content': [
+        {'type': 'text', 'text': '$ranLine\nthe screen'},
+        for (final (image, type) in [(png, 'image/png'), (jpeg, 'image/jpeg')])
+          {
+            'type': 'image',
+            'source': {
+              'type': 'base64',
+              'media_type': type,
+              'data': image.base64Text,
+            },
+          },
+      ],
+    });
+  });
+
+  test('a withheld image is its placeholder line after the text, and is '
+      'not sent', () {
+    final png = ToolImage.fromBytes(const [
+      0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, //
+    ])!;
+    final jpeg = ToolImage.fromBytes(const [0xFF, 0xD8, 0xFF, 0xE0])!;
+    final gif = ToolImage.fromBytes(const [
+      0x47,
+      0x49,
+      0x46,
+      0x38,
+      0x39,
+      0x61,
+    ])!;
+    final withheldJpeg = WithheldImage.of(jpeg);
+    final withheldGif = WithheldImage.of(gif);
+    final result = ToolRan.withImages('the screen', [
+      withheldJpeg,
+      png,
+      withheldGif,
+    ]);
+    expect(
+      toolResultText(result),
+      '$ranLine\nthe screen\n'
+      '${withheldJpeg.placeholder}\n${withheldGif.placeholder}',
     );
+    expect(
+      [for (final image in toolResultImages(result, 0)) image.base64Text],
+      [png.base64Text],
+    );
+  });
+
+  test('a failed or refused tool sends no images', () {
+    expect(toolResultImages(const ToolFailed('no'), 0), isEmpty);
+    expect(toolResultImages(const ToolRefused('denied'), 0), isEmpty);
   });
 }

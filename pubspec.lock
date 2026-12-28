@@ -53,10 +53,10 @@ packages:
     dependency: "direct main"
     description:
       name: claude_code_as_model
-      sha256: ca4975fc3c49066bcc75d2cae4ade8902bf98b44c442eaab19332f9d93e734de
+      sha256: e2950fee4a710ca812ce0ed4802be0863fa65622f43de2329bd04100493d6a1f
       url: "https://pub.dev"
     source: hosted
-    version: "0.4.0"
+    version: "0.4.3"
   cli_config:
     dependency: transitive
     description:
@@ -269,10 +269,10 @@ packages:
     dependency: "direct main"
     description:
       name: is_model_vocabulary
-      sha256: "2cac5f02765ed415b9e43714aea7eafa7fe82a383018dfa8f9bd602b8d33a503"
+      sha256: aa06e313fdc159f37ab73a2fbc2190aba7feede53033fda2746a63d72d77f095
       url: "https://pub.dev"
     source: hosted
-    version: "0.10.0"
+    version: "0.11.0"
   is_node_vocabulary:
     dependency: "direct main"
     description:

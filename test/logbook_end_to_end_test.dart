@@ -10,14 +10,22 @@ import 'package:is_content_id/is_content_id.dart';
 import 'package:is_driver_unit_take_loop/is_driver_unit_take_loop.dart';
 import 'package:is_driver_version_check/is_driver_version_check.dart';
 import 'package:is_flight_director_entries/is_flight_director_entries.dart';
-import 'package:is_logbook/is_logbook.dart';
-import 'package:is_logbook/service.dart';
+import 'package:is_logbook_service/is_logbook_service.dart';
 import 'package:is_logbook_client/is_logbook_client.dart';
 import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart'
-    show Kind, SenderWritableKind;
+    show
+        AllowHead,
+        DecisionBody,
+        DriverName,
+        Kind,
+        SenderWritableKind,
+        TakeBody,
+        TakeNonce,
+        UserId;
 import 'package:is_model_vocabulary/is_model_vocabulary.dart';
 import 'package:is_node_vocabulary/is_node_vocabulary.dart';
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
+import 'package:is_unix_socket_user_check/is_unix_socket_user_check.dart';
 import 'package:test/test.dart';
 
 import 'decisions_for_tests.dart';
@@ -48,43 +56,79 @@ void main() {
     'intersyntactic-claude-code-driver.service',
   )!;
 
+  // The driver that shows live text, played by the test.
+  final xflowDriver = DriverName.parse('xflow-driver')!;
+  final xflowUser = UserId.parse(me.number + 1)!;
+  final xflowVersion = DriverVersion.parse(
+    '0::/system.slice/system-version_${'a' * 40}_${'b' * 12}.slice/'
+    'intersyntactic-xflow-driver.service',
+  )!;
+
   late Directory dir;
   late FakeClaude fake;
   late LogbookService service;
   late LogbookWriter writer;
   late LogbookReader reader;
 
-  setUp(() async {
-    // Unix socket paths are short (about 104 bytes on macOS).
-    dir = Directory('/tmp').createTempSync('ccl');
-    fake = await FakeClaude.create();
-    service = await LogbookService.start(
-      Logbook.open(Directory('${dir.path}/j')..createSync())!,
+  /// The logbook service on [dir]. It reads from the kernel which user a
+  /// connection is, unless [connecting] says so in the kernel's place.
+  Future<LogbookService> startLogbook({UserId Function()? connecting}) {
+    return LogbookService.start(
+      Directory('${dir.path}/j')..createSync(),
       SenderTable.parse(
         utf8.encode(
           '$userName users-assigned-to-trajectory model-request '
           'model-request-piece action-proposed-by-agent-loop '
           'flight-director-decision-on-action take outcome-of-proposed-action '
           'driver-process-serving driver-version-expected\n'
+          '${xflowUser.number} take\n'
           'reads: $userName *\n'
           'driver: claude-code-driver '
-          '$userName=intersyntactic-claude-code-driver.service\n',
+          '$userName=intersyntactic-claude-code-driver.service\n'
+          'driver: xflow-driver '
+          '${xflowUser.number}=intersyntactic-xflow-driver.service\n',
         ),
       ),
       File('${dir.path}/w.sock'),
       readSocket: File('${dir.path}/r.sock'),
-      readDriverProcess: (_) =>
-          DriverProcessRead.of(const _ThisProcess(), version)!,
+      socketUserReader: connecting == null
+          ? null
+          : SocketUserReader(
+              kernel: Kernel.linux,
+              readOption: (_, _) => Uint8List(12)
+                ..buffer.asByteData().setUint32(
+                  4,
+                  connecting().number,
+                  Endian.host,
+                ),
+              overflowUid: () => 65534,
+            ),
+      readDriverProcess: (_) => DriverProcessRead.of(
+        const _ThisProcess(),
+        connecting?.call() == xflowUser ? xflowVersion : version,
+      )!,
     );
+  }
+
+  setUp(() async {
+    // Unix socket paths are short (about 104 bytes on macOS).
+    dir = Directory('/tmp').createTempSync('ccl');
+    fake = await FakeClaude.create();
+    service = await startLogbook();
     writer = LogbookWriter('${dir.path}/w.sock');
     reader = LogbookReader('${dir.path}/r.sock');
     // As a deploy writes it: a take from any other version is refused.
-    final expected = await writer.write(
-      Kind.driverVersionExpected,
-      DriverVersionExpectedBody(claudeCodeDriver.name, version).encode(),
-      previous: null,
-    );
-    expect(expected, isA<Written>());
+    for (final (driver, version) in [
+      (claudeCodeDriver.name, version),
+      (xflowDriver, xflowVersion),
+    ]) {
+      final expected = await writer.write(
+        Kind.driverVersionExpected,
+        DriverVersionExpectedBody(driver, version).encode(),
+        previous: null,
+      );
+      expect(expected, isA<Written>());
+    }
   });
 
   tearDown(() async {
@@ -101,6 +145,7 @@ void main() {
     final result = await writer.write(kind, body, previous: after);
     return switch (result) {
       Written(:final entry) => entry,
+      WriteRefused(:final why) => throw StateError('$kind: refused $why'),
       final other => throw StateError('$kind: $other'),
     };
   }
@@ -127,8 +172,13 @@ void main() {
 
   /// Writes a call saying [said] after [tip], as a loop writes it: its model
   /// request in pieces, then its proposal. Then the flight director's allow
-  /// of it. The proposal is the chain's new tip.
-  Future<ObjectId> allowedCall(String said, {required ObjectId after}) async {
+  /// of it, its text let out live when [streams] says so. The proposal is the
+  /// chain's new tip.
+  Future<ObjectId> allowedCall(
+    String said, {
+    required ObjectId after,
+    bool streams = false,
+  }) async {
     var tip = after;
     final written = <Uint8List>[];
     Future<ObjectId> extend(SenderWritableKind kind, String body) async {
@@ -169,6 +219,7 @@ void main() {
         rules: EntryId.parse('c1' * 32)!,
       ),
       previous: requestEntry,
+      streams: streams,
     );
     final proposal = await extend(
       ActionProposedByAgentLoop.kind,
@@ -195,8 +246,10 @@ void main() {
       entries: ModelCallTakeEntries(run, me, logged.add),
       subscribe: reader.subscribe,
       write: writer.write,
+      passLiveText: writer.passLiveText,
       get: reader.get,
       driver: driver,
+      log: logged.add,
       onProblem: (p) => fail('$p'),
     );
     final running = takeLoop.run();
@@ -227,8 +280,131 @@ void main() {
     // The driver's serving entry came first, naming this run.
     final [serving] = await firstOf(Kind.driverProcessServing)
         .timeout(const Duration(seconds: 5));
-    expect(DriverProcessServing.fromEntryBody(serving.body).run, run);
+    expect(
+      DriverProcessServing.fromEntryBody(serving.body),
+      isA<OtherDriverProcessServing>()
+          .having((s) => s.run, 'run', run)
+          .having((s) => s.streamsModelText, 'streamsModelText', isTrue),
+    );
     expect(logged, isEmpty);
+  });
+
+  group('live text', () {
+    late UserId connecting;
+
+    setUp(() async {
+      await service.close();
+      connecting = me;
+      service = await startLogbook(connecting: () => connecting);
+    });
+
+    /// What the driver that shows it hears of a call whose allow lets its
+    /// text out live when [streams] says so, while Claude Code prints
+    /// [lines], and the call's outcome. The empty text a run starts with is left out: whether it is
+    /// heard depends on which side is quicker.
+    Future<(List<String>, Entry)> heardOf(
+      List<String> lines, {
+      bool streams = false,
+    }) async {
+      await allowedCall('Hi', after: await startTrajectory(), streams: streams);
+      final [call] = await firstOf(FlightDirectorDecisionOnAction.kind);
+      final permission = await write(
+        FlightDirectorDecisionOnAction.kind,
+        DecisionBody(
+          call.id,
+          AllowHead(
+            xflowDriver,
+            DateTime.utc(2099),
+            reads: const {},
+            liveText: true,
+          ),
+          utf8.encode('where it goes'),
+        ).encode(),
+      );
+      connecting = xflowUser;
+      await write(
+        Kind.take,
+        TakeBody(xflowUser, TakeNonce.generate()).encode(),
+        after: permission,
+      );
+      final heard = <String>[];
+      final listening = Completer<void>();
+      final ended = reader.listenForLiveText(permission).forEach((item) {
+        switch (item) {
+          case ListeningForLiveText():
+            listening.complete();
+          case LiveTextArrived(:final text):
+            if (heard.isNotEmpty || text.text.isNotEmpty) heard.add(text.text);
+          case LiveTextEnded():
+            heard.add('ended');
+        }
+      });
+      await listening.future;
+      connecting = me;
+
+      final driver = await fake.start(
+        fake.script(lines, pause: const Duration(milliseconds: 600)),
+      );
+      addTearDown(driver.close);
+      final takeLoop = takeLoopOfAllowedModelCalls(
+        entries: ModelCallTakeEntries(run, me, fail),
+        subscribe: reader.subscribe,
+        write: writer.write,
+        passLiveText: writer.passLiveText,
+        get: reader.get,
+        driver: driver,
+        log: fail,
+        onProblem: (p) => fail('$p'),
+      );
+      final running = takeLoop.run();
+      final [outcome] = await firstOf(Kind.outcomeOfProposedAction)
+          .timeout(const Duration(seconds: 15));
+      await ended.timeout(const Duration(seconds: 5));
+      await takeLoop.close();
+      await running;
+      return (heard, outcome);
+    }
+
+    test('is the answer so far, ends with the outcome, and is in no other '
+        'entry', () async {
+      final (heard, outcome) = await heardOf([
+        init([]),
+        for (final part in ['One', ' two', ' three']) delta(part),
+        result('One two three'),
+      ], streams: true);
+      expect(heard.last, 'ended');
+      final texts = heard.sublist(0, heard.length - 1);
+      expect(texts, hasLength(greaterThan(1)));
+      for (final text in texts) {
+        expect('One two three', startsWith(text));
+        expect(text, isNotEmpty);
+      }
+      final holdingText = <ObjectId>[];
+      await for (final item in reader.subscribe()) {
+        if (item is CaughtUp) break;
+        if (item case final Entry entry
+            when utf8.decode(entry.body).contains('One')) {
+          holdingText.add(entry.id);
+        }
+      }
+      expect(holdingText, [outcome.id]);
+    });
+
+    test('of a call that fails is taken back before its outcome', () async {
+      final (heard, _) = await heardOf([
+        init([]),
+        delta('One'),
+        delta(' two'),
+        result('overloaded', error: true),
+      ], streams: true);
+      expect(heard.first, startsWith('One'));
+      expect(heard.sublist(heard.length - 2), ['', 'ended']);
+    });
+
+    test('is not sent when the allow does not say so', () async {
+      final (heard, _) = await heardOf([init([]), delta('One'), result('One')]);
+      expect(heard, ['ended']);
+    });
   });
 
   group('text from Claude Code that JSON can\'t carry', () {
@@ -252,8 +428,10 @@ void main() {
           entries: ModelCallTakeEntries(run, me, fail),
           subscribe: reader.subscribe,
           write: writer.write,
+          passLiveText: writer.passLiveText,
           get: reader.get,
           driver: driver,
+          log: fail,
           onProblem: (p) => fail('$p'),
         );
         final running = takeLoop.run();

@@ -5,6 +5,7 @@ import 'package:checked_json/checked_json.dart';
 import 'package:is_agent_loop_entries/is_agent_loop_entries.dart';
 import 'package:is_content_id/is_content_id.dart';
 import 'package:is_driver_unit_take_loop/is_driver_unit_take_loop.dart';
+import 'package:is_driver_vocabulary/is_driver_vocabulary.dart';
 import 'package:is_flight_director_entries/is_flight_director_entries.dart';
 import 'package:is_logbook_client/is_logbook_client.dart';
 import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart'
@@ -14,10 +15,11 @@ import 'package:is_node_vocabulary/is_node_vocabulary.dart';
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
 
 import 'claude_code_driver.dart';
+import 'live_text_sender.dart';
 
 /// The one driver this program serves. It asks only through Claude Code
 /// seats, so it never takes a call allowed to another model driver.
-final claudeCodeDriver = ModelDriver.named(
+final claudeCodeDriver = ModelDriver.declared(
   DriverName.parse('claude-code-driver')!,
 )!;
 
@@ -28,14 +30,19 @@ final claudeCodeDriver = ModelDriver.named(
 final class ModelCallToTake {
   const ModelCallToTake._({
     required this.trajectory,
+    required this.decision,
     required this.proposed,
     required this.request,
     required this.granted,
+    required this.streamsText,
   });
 
   /// The trajectory whose chain the decision is on, as the logbook says,
   /// never as the decision's body says.
   final TrajectoryId trajectory;
+
+  /// The decision entry itself, which the call's live text names.
+  final EntryId decision;
 
   /// The proposal the decision answers, which the outcome names.
   final EntryId proposed;
@@ -45,6 +52,10 @@ final class ModelCallToTake {
 
   /// The account, model and effort the call goes out as.
   final CallSettingsGranted granted;
+
+  /// Whether the flight director lets the call's text be sent live while it
+  /// is answering. When it doesn't, none is.
+  final bool streamsText;
 
   /// [entry] read as a model call allowed to [claudeCodeDriver]. Null when
   /// it is not a decision, is a deny, or is an allow to another driver, all
@@ -76,15 +87,17 @@ final class ModelCallToTake {
       (
         ForThisDriver(
           entry: FlightDirectorDecisionOnAction(:final proposed),
-          allow: AllowedModelCall(:final call, :final granted),
+          allow: AllowedModelCall(:final call, :final granted, :final streams),
         ),
         final trajectory?,
       ) =>
         ModelCallToTake._(
           trajectory: trajectory,
+          decision: EntryId.parse(entry.id.hex)!, // both are a sha256 in hex
           proposed: proposed,
           request: call.request,
           granted: granted,
+          streamsText: streams,
         ),
       (ForThisDriver(), _) => () {
         log(
@@ -111,6 +124,7 @@ final class ModelCallTakeEntries
     : _serving = OtherDriverProcessServing.of(
         claudeCodeDriver.name,
         run,
+        streamsModelText: true,
       )!; // a model driver is no program driver
 
   final OtherDriverProcessServing _serving;
@@ -172,24 +186,39 @@ final class ModelCallTakeEntries
 /// Carries out [call]: reads its system prompt and request from the
 /// logbook through [get] ([readModelRequestTexts]), then asks through
 /// [driver] as its grant says. The grant's effort is sent as Claude Code's
-/// `--effort`; with none, the model's own default applies.
+/// `--effort`; with none, the model's own default applies. [liveText],
+/// when given, sends the reply's text as it arrives. It is opened before
+/// anything is read, so a call that then fails still takes back the text an
+/// earlier process left. When the call fails, what was shown is taken back
+/// before this completes.
 Future<Outcome<ModelOutput>> askAsAllowed(
   ModelCallToTake call, {
   required GetsEntry get,
   required ClaudeCodeDriver driver,
+  LiveTextSender? liveText,
 }) async {
-  switch (await readModelRequestTexts(call, get)) {
-    case Ran(output: (:final systemPrompt, :final request)):
-      final ModelAndAccount(:account, :model) = call.granted.settings;
-      return driver.ask(
-        account,
-        model,
-        systemPrompt,
-        request,
-        effort: call.granted.effort,
-      );
-    case NothingRan(:final why) || StoppedPartway(:final why):
-      return NothingRan(why);
+  liveText?.open();
+  try {
+    final Outcome<ModelOutput> outcome;
+    switch (await readModelRequestTexts(call, get)) {
+      case Ran(output: (:final systemPrompt, :final request)):
+        final ModelAndAccount(:account, :model) = call.granted.settings;
+        outcome = await driver.ask(
+          account,
+          model,
+          systemPrompt,
+          request,
+          effort: call.granted.effort,
+          onText: liveText?.add,
+          onTextRetracted: liveText?.retract,
+        );
+      case NothingRan(:final why) || StoppedPartway(:final why):
+        outcome = NothingRan(why);
+    }
+    if (outcome is! Ran) await liveText?.withdraw();
+    return outcome;
+  } finally {
+    liveText?.close();
   }
 }
 
@@ -331,19 +360,29 @@ GetsEntry retryingBriefFailures(
 /// The take loop that carries out every model call the flight director allows
 /// [claudeCodeDriver], asking through [driver] and reading each call's
 /// texts through [get], retrying its brief failures
-/// ([retryingBriefFailures]).
+/// ([retryingBriefFailures]). A call whose allow lets its text go live has it
+/// sent through [passLiveText] while it answers ([LiveTextSender]); [log] gets
+/// what goes wrong with that.
 DriverUnitTakeLoop<ModelCallToTake, ModelOutput> takeLoopOfAllowedModelCalls({
   required ModelCallTakeEntries entries,
   required SubscribesToEntries subscribe,
   required WritesEntry write,
+  required PassesLiveText passLiveText,
   required GetsEntry get,
   required ClaudeCodeDriver driver,
+  required void Function(String line) log,
   void Function(TakeLoopProblem problem) onProblem = writeProblemToStderr,
 }) => DriverUnitTakeLoop(
   entries: entries,
   subscribe: subscribe,
   write: write,
-  perform: (call) =>
-      askAsAllowed(call, get: retryingBriefFailures(get), driver: driver),
+  perform: (call) => askAsAllowed(
+    call,
+    get: retryingBriefFailures(get),
+    driver: driver,
+    liveText: call.streamsText
+        ? LiveTextSender(decision: call.decision, pass: passLiveText, log: log)
+        : null,
+  ),
   onProblem: onProblem,
 );

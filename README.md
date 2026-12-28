@@ -181,6 +181,12 @@ sends the same `--effort` (an `ultra` grant and a `max` grant share one).
   always the driver's, a fetched page that says it was refused can't pass
   for the flight director refusing it. The lines are chat_gpt_driver's own, so a model
   reads results the same way whichever driver serves it.
+- **A result's images go after its text**, in order, as image blocks of the
+  same `tool_result` (PNG, JPEG, GIF or WebP, as the image's own first
+  bytes say). When Claude Code can't process an image, it drops it and
+  asks again without saying which. The model's reply may then describe an
+  image it never saw, so the call stops partway saying so, and the driver
+  logs it.
 - **All but the last message are only appended.** A user message goes with
   `shouldQuery: false`, which asks the model nothing; Claude Code
   acknowledges it with a result that spent no time on the API and used no
@@ -219,10 +225,24 @@ sends the same `--effort` (an `ultra` grant and a `max` grant share one).
 - **The logbook holds what was given to `claude -p`**, not the exact wire to
   Anthropic: Claude Code adds context of its own, such as an environment
   note and the date.
-- **No streaming.** `ClaudeCodeDriver.ask` gives the reply whole, in the
-  outcome. Text Claude Code streams can be taken back when it retries after
-  an overload, and the logbook keeps only the outcome, so nothing is handed
-  out before it is final.
+- **The text goes out live when the allow says so.** While such a call
+  answers, the driver sends its text to the logbook service, which passes it
+  to whoever the flight director lets show it and stores none of it. The
+  driver never learns who that is.
+  - Each message is the whole text so far and replaces the one before. An
+    empty one takes back what was shown, as when Claude Code asks again after
+    an overload.
+  - Messages go one at a time, each at least a second after the last one's
+    answer. When nobody was listening, or no answer came in 2 seconds, the
+    newest text goes again.
+  - Every run of a call starts with an empty text, since a process can't tell
+    whether an earlier one left text for the same call.
+  - A call that fails takes back its text before its outcome, waiting at most
+    5 seconds.
+  - Text over 64 KiB is not sent live. Blank text alone isn't either.
+  - The text is a preview: the outcome holds the whole answer. When the
+    logbook refuses a message, the driver logs it and sends no more, and the
+    call goes on.
 - **A reply** is the `result` event's text: a `CutOffModelOutput` when its
   `stop_reason` is `max_tokens` or `model_context_window_exceeded`, a
   `FinishedModelOutput` otherwise. A model message that calls the offered tools

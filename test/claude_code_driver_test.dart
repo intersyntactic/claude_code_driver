@@ -1124,6 +1124,36 @@ void main() {
     },
   });
 
+  test('stops partway, and logs it, when claude code removed an image and '
+      'asked again without it', () async {
+    final log = <String>[];
+    final outcome = await ask(
+      fake.script([
+        init([]),
+        jsonEncode({
+          'type': 'assistant',
+          'is_api_error_message': true,
+          'api_error': 'media_removed',
+          'api_error_params': {'media_reason': 'unprocessable'},
+          'message': {
+            'role': 'assistant',
+            'model': '<synthetic>',
+            'content': [
+              {'type': 'text', 'text': 'API Error: image removed'},
+            ],
+          },
+        }),
+        result('The screenshot shows a login page.'),
+      ]),
+      log: log,
+    );
+    const why =
+        'claude code removed an image it could not process (unprocessable), '
+        'so the model answered without it';
+    expect(stopped(outcome), why);
+    expect(log, contains(endsWith(': $why')));
+  });
+
   test('stops partway, saying why, when the model call fails', () async {
     final outcome = await ask(
       fake.script([

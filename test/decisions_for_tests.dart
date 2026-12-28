@@ -6,7 +6,7 @@ import 'package:is_agent_loop_entries/is_agent_loop_entries.dart';
 import 'package:is_claude_code_driver/is_claude_code_driver.dart'
     show claudeCodeDriver;
 import 'package:is_content_id/is_content_id.dart';
-import 'package:is_driver_unit_take_loop/is_driver_unit_take_loop.dart'
+import 'package:is_driver_vocabulary/is_driver_vocabulary.dart'
     show FileDriver, ModelDriver;
 import 'package:is_flight_director_entries/is_flight_director_entries.dart';
 import 'package:is_flight_rules/is_flight_rules.dart';
@@ -18,7 +18,9 @@ import 'package:is_trajectory_os_user_vocabulary/is_trajectory_os_user_vocabular
 import 'package:test/test.dart';
 
 /// A model driver other than the one this program serves.
-final chatGptDriver = ModelDriver.named(DriverName.parse('chat-gpt-driver')!)!;
+final chatGptDriver = ModelDriver.declared(
+  DriverName.parse('chat-gpt-driver')!,
+)!;
 
 final _suit = NumberedSuit.of(Agency.parse('test')!, 1)!;
 
@@ -27,13 +29,15 @@ final _suit = NumberedSuit.of(Agency.parse('test')!, 1)!;
 /// [previous], then answered. A model call is allowed as [granted] to
 /// [modelDriver], its request and pieces being [entries] as the logbook
 /// stores them, and a read to the suit's file driver; either is denied with
-/// [refused] when given. `proposed` is the proposal's entry id.
+/// [refused] when given. An allowed model call's text may go out live when
+/// [streams] says so. `proposed` is the proposal's entry id.
 ({Uint8List body, EntryId proposed}) decided(
   Action<Object> action, {
   required TrajectoryId trajectory,
   List<Uint8List> entries = const [],
   CallSettingsGranted? granted,
   ModelDriver? modelDriver,
+  bool streams = false,
   DenialReason? refused,
   ObjectId? previous,
 }) {
@@ -53,6 +57,7 @@ final _suit = NumberedSuit.of(Agency.parse('test')!, 1)!;
       },
       granted ?? (throw ArgumentError('a granted call needs its settings')),
       driver: modelDriver ?? claudeCodeDriver,
+      streams: streams,
       validUntil: validUntil,
       reliedOn: const [],
     ),
@@ -83,6 +88,7 @@ final _suit = NumberedSuit.of(Agency.parse('test')!, 1)!;
   List<Uint8List> entries = const [],
   CallSettingsGranted? granted,
   ModelDriver? modelDriver,
+  bool streams = false,
   DenialReason? refused,
   ObjectId? previous,
 }) => decided(
@@ -91,6 +97,7 @@ final _suit = NumberedSuit.of(Agency.parse('test')!, 1)!;
   entries: entries,
   granted: granted,
   modelDriver: modelDriver,
+  streams: streams,
   refused: refused,
   previous: previous,
 );

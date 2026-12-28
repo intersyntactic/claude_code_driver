@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -6,11 +7,12 @@ import 'package:is_agent_loop_entries/is_agent_loop_entries.dart';
 import 'package:is_claude_code_driver/is_claude_code_driver.dart';
 import 'package:is_content_id/is_content_id.dart';
 import 'package:is_driver_unit_take_loop/is_driver_unit_take_loop.dart';
+import 'package:is_driver_vocabulary/is_driver_vocabulary.dart';
 import 'package:is_flight_director_entries/is_flight_director_entries.dart';
 import 'package:is_flight_rules/is_flight_rules.dart';
 import 'package:is_logbook_client/is_logbook_client.dart';
 import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart'
-    show Kind, TakeBody, TakeNonce, UserId;
+    show Kind, LiveTextPassed, NobodyListening, TakeBody, TakeNonce, UserId;
 import 'package:is_model_vocabulary/is_model_vocabulary.dart';
 import 'package:is_node_vocabulary/is_node_vocabulary.dart';
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
@@ -544,6 +546,97 @@ void main() {
         expect(args[args.indexOf('--effort') + 1], sent);
       });
     }
+
+    group('live text', () {
+      Future<(Outcome<ModelOutput>, List<String>)> asked(
+        List<String> lines, {
+        bool readable = true,
+      }) async {
+        final driver = await fake.start(
+          fake.script(lines, pause: const Duration(milliseconds: 100)),
+        );
+        addTearDown(driver.close);
+        final (call, get) = allowedRequest(hi, startingModel);
+        final sent = <String>[];
+        final outcome = await askAsAllowed(
+          call,
+          get: readable ? get : (_) async => const GotNone(),
+          driver: driver,
+          liveText: LiveTextSender(
+            decision: call.decision,
+            pass: (allow, text) async {
+              expect(allow.hex, call.decision.hex);
+              sent.add(text.text);
+              return const LiveTextAnswered(LiveTextPassed());
+            },
+            log: fail,
+            wait: (time) => time == LiveTextSender.withdrawalLimit
+                ? Completer<void>().future
+                : Future.value(),
+          ),
+        );
+        return (outcome, sent);
+      }
+
+      test('takes back an earlier process\'s text even when the request can '
+          'no longer be read', () async {
+        final (outcome, sent) = await asked([
+          init([]),
+          result('never'),
+        ], readable: false);
+        expect(outcome, isA<NothingRan>());
+        expect(sent, ['']);
+      });
+
+      test('of a call that fails is taken back before its outcome', () async {
+        final (outcome, sent) = await asked([
+          init([]),
+          delta('Hel'),
+          result('overloaded', error: true),
+        ]);
+        expect(outcome, isA<StoppedPartway>());
+        expect(sent, ['', 'Hel', '']);
+      });
+
+      test('is sent no more once the call has answered, though nobody '
+          'listened', () async {
+        final driver = await fake.start(
+          fake.script([init([]), delta('Hello'), result('Hello')]),
+        );
+        addTearDown(driver.close);
+        final (call, get) = allowedRequest(hi, startingModel);
+        var sent = 0;
+        final outcome = await askAsAllowed(
+          call,
+          get: get,
+          driver: driver,
+          liveText: LiveTextSender(
+            decision: call.decision,
+            pass: (_, _) async {
+              sent++;
+              return const LiveTextAnswered(NobodyListening());
+            },
+            log: fail,
+            wait: (_) => Future.delayed(const Duration(milliseconds: 5)),
+          ),
+        );
+        expect(outcome, isA<Ran<ModelOutput>>());
+        final sentByTheAnswer = sent;
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        expect(sentByTheAnswer, greaterThan(0));
+        expect(sent, sentByTheAnswer);
+      });
+
+      test('of a call that answers stays', () async {
+        final (outcome, sent) = await asked([
+          init([]),
+          delta('Hello'),
+          result('Hello'),
+        ]);
+        expect(outcome, isA<Ran<ModelOutput>>());
+        expect(sent, ['', 'Hello']);
+      });
+    });
 
     test('asks nothing at an effort Claude Code does not take', () async {
       final driver = await fake.start(fake.script([init([]), result('never')]));
