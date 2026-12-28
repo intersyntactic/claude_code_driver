@@ -15,6 +15,7 @@ import 'package:test/test.dart';
 void main() {
   final proposed = EntryId.parse('a1' * 32)!;
   final decision = EntryId.parse('b2' * 32)!;
+  final decisionId = ObjectId.parse(decision.hex)!;
   final nonce = TakeNonce.generate();
 
   /// Each entry sent, as `retract` or its text, after its seq.
@@ -165,11 +166,24 @@ void main() {
     expect(sent, isEmpty);
   });
 
-  for (final (name, answer)
-      in <(String, void Function(Completer<WriteResult>))>[
-        ('refused', (a) => a.complete(NotTip(ObjectId.of(Uint8List(1))))),
-        ('unanswered', (a) => a.complete(const Unanswered('no answer'))),
-        ('thrown', (a) => a.completeError(StateError('broken'))),
+  for (final (name, why, answer)
+      in <(String, String, void Function(Completer<WriteResult>))>[
+        (
+          'refused',
+          'refused not-owner',
+          (a) =>
+              a.complete(WriteResult.read('refused not-owner\n', decisionId)),
+        ),
+        (
+          'unanswered',
+          'no answer',
+          (a) => a.complete(const Unanswered('no answer')),
+        ),
+        (
+          'thrown',
+          'Bad state: broken',
+          (a) => a.completeError(StateError('broken')),
+        ),
       ]) {
     test('stops, saying so once, when a write is $name', () async {
       stream.open();
@@ -182,10 +196,8 @@ void main() {
       await stream.close();
       expect(sent, ['0 retract', '1 one']);
       expect(logged, [
-        startsWith(
-          'decision ${decision.hex}: no more of its text is streamed, since '
-          'the logbook did not take entry 1: ',
-        ),
+        'decision ${decision.hex}: no more of its text is streamed, since '
+            'the logbook did not take entry 1: $why',
       ]);
     });
   }
