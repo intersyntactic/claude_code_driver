@@ -6,7 +6,7 @@ import 'package:is_agent_loop_entries/is_agent_loop_entries.dart';
 import 'package:is_claude_code_driver/is_claude_code_driver.dart'
     show claudeCodeDriver;
 import 'package:is_content_id/is_content_id.dart';
-import 'package:is_driver_unit_take_loop/is_driver_unit_take_loop.dart'
+import 'package:is_driver_vocabulary/is_driver_vocabulary.dart'
     show FileDriver, ModelDriver;
 import 'package:is_flight_director_entries/is_flight_director_entries.dart';
 import 'package:is_flight_rules/is_flight_rules.dart';
@@ -18,7 +18,9 @@ import 'package:is_trajectory_os_user_vocabulary/is_trajectory_os_user_vocabular
 import 'package:test/test.dart';
 
 /// A model driver other than the one this program serves.
-final chatGptDriver = ModelDriver.named(DriverName.parse('chat-gpt-driver')!)!;
+final chatGptDriver = ModelDriver.declared(
+  DriverName.parse('chat-gpt-driver')!,
+)!;
 
 final _suit = NumberedSuit.of(Agency.parse('test')!, 1)!;
 

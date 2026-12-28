@@ -332,7 +332,7 @@ final class ClaudeCodeDriver {
           'claude code removed an image it could not process '
           '(${removed.wire ?? 'no reason given'}), so the model answered '
           'without it';
-      log('$account $model: $why');
+      log(why);
       outcome = StoppedPartway(why: why, done: null);
     } else {
       outcome = _outcomeOf(result, _contextWindows[(account, model)]);

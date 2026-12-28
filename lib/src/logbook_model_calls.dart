@@ -5,6 +5,7 @@ import 'package:checked_json/checked_json.dart';
 import 'package:is_agent_loop_entries/is_agent_loop_entries.dart';
 import 'package:is_content_id/is_content_id.dart';
 import 'package:is_driver_unit_take_loop/is_driver_unit_take_loop.dart';
+import 'package:is_driver_vocabulary/is_driver_vocabulary.dart';
 import 'package:is_flight_director_entries/is_flight_director_entries.dart';
 import 'package:is_logbook_client/is_logbook_client.dart';
 import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart'
@@ -17,7 +18,7 @@ import 'claude_code_driver.dart';
 
 /// The one driver this program serves. It asks only through Claude Code
 /// seats, so it never takes a call allowed to another model driver.
-final claudeCodeDriver = ModelDriver.named(
+final claudeCodeDriver = ModelDriver.declared(
   DriverName.parse('claude-code-driver')!,
 )!;
 
