@@ -149,7 +149,7 @@ void main() {
     expect(
       log,
       contains(
-        '$seat $haiku: ended a kept spare that waited 30 min 4 s: '
+        '$teamAccount $haiku: ended a kept spare that waited 30 min 4 s: '
         'it reached its lifetime',
       ),
     );
@@ -200,7 +200,7 @@ void main() {
     expect(
       log,
       contains(
-        'ALARM: $seat $haiku: keeping a spare failed: '
+        'ALARM: $teamAccount $haiku: keeping a spare failed: '
         'Bad state: no folder for the spare',
       ),
     );

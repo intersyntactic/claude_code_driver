@@ -164,7 +164,7 @@ void main() {
       trajectory: TrajectoryId.parse(trajectory)!,
       entries: [...written],
       granted: CallGoesAsStartingModel(
-        ModelAndAccount(account: seat, model: haiku),
+        ModelAndAccount(account: teamAccount, model: haiku),
         rules: EntryId.parse('c1' * 32)!,
       ),
       previous: requestEntry,
@@ -186,7 +186,7 @@ void main() {
       'after its take', () async {
     final proposal = await allowedCall('Hi', after: await startTrajectory());
     final driver = await fake.start(
-      fake.script([init([]), delta('Hello'), result('Hello from the seat')]),
+      fake.script([init([]), delta('Hello'), result('Hello from the account')]),
     );
     addTearDown(driver.close);
     final logged = <String>[];
@@ -208,7 +208,7 @@ void main() {
 
     final read = readOutcomeOfProposedAction(utf8.decode(outcome.body))!;
     expect(read.proposed, EntryId.parse(proposal.hex));
-    expect(jsonEncode(read.result), contains('Hello from the seat'));
+    expect(jsonEncode(read.result), contains('Hello from the account'));
     expect(fake.sentTurns, ['Hi']);
     expect(
       fake.systemPrompt,
