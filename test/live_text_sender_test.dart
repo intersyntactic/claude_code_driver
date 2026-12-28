@@ -158,28 +158,43 @@ void main() {
     expect(sent, ['', 'one', '']);
   });
 
-  test('goes on when nobody listens, and when there is no answer, logging '
-      'only the first of those', () async {
+  test(
+    'sends the newest text again, a gap later, until it is passed on',
+    () async {
+      live.open();
+      await settle();
+      await answered(const LiveTextAnswered(NobodyListening()));
+      await rested();
+      expect(sent, ['', '']);
+      live.add('1');
+      await answered(const LiveTextAnswered(NobodyListening()));
+      expect(sent, hasLength(2), reason: 'the gap is not over');
+      await rested();
+      await answered(const LiveTextAnswered(NobodyListening()));
+      await rested();
+      await answered();
+      await rested();
+      expect(sent, ['', '', '1', '1']);
+      expect(logged, isEmpty);
+    },
+  );
+
+  test('goes on when there is no answer, logging only the first', () async {
     await opened();
     live.add('1');
     await settle();
-    await answered(const LiveTextAnswered(NobodyListening()));
-    expect(logged, isEmpty);
-    for (final n in ['2', '3']) {
-      live.add(n);
-      await rested();
-      await answered(const LiveTextUnanswered('no answer'));
-    }
-    live.add('4');
+    await answered(const LiveTextUnanswered('no answer'));
     await rested();
     answers.last.completeError(StateError('broken'));
     await settle();
-    live.add('5');
+    live.add('2');
     await rested();
-    expect(sent, ['', '1', '12', '123', '1234', '12345']);
+    await answered();
+    await rested();
+    expect(sent, ['', '1', '1', '12']);
     expect(logged, [
       'decision ${decision.hex}: the logbook did not answer live text, and '
-          'the next is still sent: no answer',
+          'is sent it again: no answer',
     ]);
   });
 
@@ -246,6 +261,21 @@ void main() {
       },
     );
 
+    test('sends the empty text again while nobody listens', () async {
+      await opened();
+      live.add('one');
+      await settle();
+      withdraw();
+      await answered();
+      await rested();
+      await answered(const LiveTextAnswered(NobodyListening()));
+      expect(done, isFalse);
+      await rested();
+      expect(sent, ['', 'one', '', '']);
+      await answered();
+      expect(done, isTrue);
+    });
+
     test('completes at its limit, and then sends nothing', () async {
       await opened();
       live.add('one');
@@ -256,6 +286,18 @@ void main() {
       expect(done, isTrue);
       await answered();
       expect(sent, ['', 'one']);
+    });
+
+    test('waits for an empty text under way, which the outcome would '
+        'overtake', () async {
+      live.open();
+      await settle();
+      withdraw();
+      await settle();
+      expect(done, isFalse);
+      await answered();
+      expect(done, isTrue);
+      expect(sent, ['']);
     });
 
     test('completes at once when nothing is shown', () async {

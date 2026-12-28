@@ -172,12 +172,12 @@ void main() {
 
   /// Writes a call saying [said] after [tip], as a loop writes it: its model
   /// request in pieces, then its proposal. Then the flight director's allow
-  /// of it, its text streamed as [stream] says. The proposal is the chain's
-  /// new tip.
+  /// of it, its text let out live when [streams] says so. The proposal is the
+  /// chain's new tip.
   Future<ObjectId> allowedCall(
     String said, {
     required ObjectId after,
-    GrantToStreamModelText? stream,
+    bool streams = false,
   }) async {
     var tip = after;
     final written = <Uint8List>[];
@@ -219,7 +219,7 @@ void main() {
         rules: EntryId.parse('c1' * 32)!,
       ),
       previous: requestEntry,
-      stream: stream,
+      streams: streams,
     );
     final proposal = await extend(
       ActionProposedByAgentLoop.kind,
@@ -298,15 +298,15 @@ void main() {
       service = await startLogbook(connecting: () => connecting);
     });
 
-    /// What the driver that shows it hears of a call whose allow streams as
-    /// [stream] says, while Claude Code prints [lines], and the call's
-    /// outcome. The empty text a run starts with is left out: whether it is
+    /// What the driver that shows it hears of a call whose allow lets its
+    /// text out live when [streams] says so, while Claude Code prints
+    /// [lines], and the call's outcome. The empty text a run starts with is left out: whether it is
     /// heard depends on which side is quicker.
     Future<(List<String>, Entry)> heardOf(
       List<String> lines, {
-      GrantToStreamModelText? stream,
+      bool streams = false,
     }) async {
-      await allowedCall('Hi', after: await startTrajectory(), stream: stream);
+      await allowedCall('Hi', after: await startTrajectory(), streams: streams);
       final [call] = await firstOf(FlightDirectorDecisionOnAction.kind);
       final permission = await write(
         FlightDirectorDecisionOnAction.kind,
@@ -371,7 +371,7 @@ void main() {
         init([]),
         for (final part in ['One', ' two', ' three']) delta(part),
         result('One two three'),
-      ], stream: streamGrant);
+      ], streams: true);
       expect(heard.last, 'ended');
       final texts = heard.sublist(0, heard.length - 1);
       expect(texts, hasLength(greaterThan(1)));
@@ -396,7 +396,7 @@ void main() {
         delta('One'),
         delta(' two'),
         result('overloaded', error: true),
-      ], stream: streamGrant);
+      ], streams: true);
       expect(heard.first, startsWith('One'));
       expect(heard.sublist(heard.length - 2), ['', 'ended']);
     });

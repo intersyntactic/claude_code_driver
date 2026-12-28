@@ -19,8 +19,8 @@ typedef PassesLiveText = Future<LiveTextResult> Function(
 /// before; an empty one takes back what was shown. Nothing is stored.
 ///
 /// The text is a preview: the call's outcome holds the whole answer, so
-/// nothing here fails the call. A lost message is not sent again, since the
-/// next one holds its text.
+/// nothing here fails the call. When nobody was listening or no answer came,
+/// the newest text is sent again after [leastGap].
 final class LiveTextSender {
   /// The text of the call that [decision] allowed, sent through [pass].
   /// [log] gets why sending stopped, and the first message with no answer;
@@ -50,11 +50,15 @@ final class LiveTextSender {
   /// The reply's text so far.
   String _text = '';
 
-  /// The text sent last, null before the first message.
+  /// The text sent last, null before the first message and when the last one
+  /// was dropped or had no answer.
   String? _sent;
 
   Future<void> _rest = Future.value();
   Future<void>? _sending;
+
+  /// Whether a message has no answer yet.
+  bool _underWay = false;
   bool _withdrawing = false;
   bool _stopped = false;
   bool _unansweredLogged = false;
@@ -78,11 +82,12 @@ final class LiveTextSender {
   }
 
   /// Takes back all the text for good, for a call that failed, and
-  /// completes once that is answered or [withdrawalLimit] is over.
+  /// completes once that is passed on, sending is refused, or
+  /// [withdrawalLimit] is over.
   Future<void> withdraw() async {
     _withdrawing = true;
     retract();
-    if (_newest() != null) {
+    if (_underWay || _newest() != null) {
       await Future.any([?_sending, _wait(withdrawalLimit)]);
     }
     close();
@@ -103,7 +108,9 @@ final class LiveTextSender {
       final newest = _newest();
       if (newest == null) break;
       _sent = newest.text;
+      _underWay = true;
       await _sendOne(newest);
+      _underWay = false;
       if (_withdrawing && _newest() == null) break;
       _rest = _wait(leastGap);
     }
@@ -138,8 +145,10 @@ final class LiveTextSender {
     }
     if (_stopped) return;
     switch (result) {
-      case LiveTextAnswered(answer: LiveTextPassed() || NobodyListening()):
+      case LiveTextAnswered(answer: LiveTextPassed()):
         break;
+      case LiveTextAnswered(answer: NobodyListening()):
+        _sent = null;
       case LiveTextAnswered(answer: LiveTextRefused(:final refusal)):
         close();
         _log(
@@ -147,11 +156,12 @@ final class LiveTextSender {
           'logbook refused it: ${refusal.why}',
         );
       case LiveTextUnanswered(:final why):
+        _sent = null;
         if (_unansweredLogged) return;
         _unansweredLogged = true;
         _log(
           'decision ${decision.hex}: the logbook did not answer live text, '
-          'and the next is still sent: $why',
+          'and is sent it again: $why',
         );
     }
   }

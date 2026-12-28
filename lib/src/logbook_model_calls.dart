@@ -87,7 +87,7 @@ final class ModelCallToTake {
       (
         ForThisDriver(
           entry: FlightDirectorDecisionOnAction(:final proposed),
-          allow: AllowedModelCall(:final call, :final granted, :final stream),
+          allow: AllowedModelCall(:final call, :final granted, :final streams),
         ),
         final trajectory?,
       ) =>
@@ -97,7 +97,7 @@ final class ModelCallToTake {
           proposed: proposed,
           request: call.request,
           granted: granted,
-          streamsText: stream != null,
+          streamsText: streams,
         ),
       (ForThisDriver(), _) => () {
         log(
@@ -198,29 +198,28 @@ Future<Outcome<ModelOutput>> askAsAllowed(
   LiveTextSender? liveText,
 }) async {
   liveText?.open();
-  final Outcome<ModelOutput> outcome;
-  switch (await readModelRequestTexts(call, get)) {
-    case Ran(output: (:final systemPrompt, :final request)):
-      final ModelAndAccount(:account, :model) = call.granted.settings;
-      outcome = await driver.ask(
-        account,
-        model,
-        systemPrompt,
-        request,
-        effort: call.granted.effort,
-        onText: liveText?.add,
-        onTextRetracted: liveText?.retract,
-      );
-    case NothingRan(:final why) || StoppedPartway(:final why):
-      outcome = NothingRan(why);
+  try {
+    final Outcome<ModelOutput> outcome;
+    switch (await readModelRequestTexts(call, get)) {
+      case Ran(output: (:final systemPrompt, :final request)):
+        final ModelAndAccount(:account, :model) = call.granted.settings;
+        outcome = await driver.ask(
+          account,
+          model,
+          systemPrompt,
+          request,
+          effort: call.granted.effort,
+          onText: liveText?.add,
+          onTextRetracted: liveText?.retract,
+        );
+      case NothingRan(:final why) || StoppedPartway(:final why):
+        outcome = NothingRan(why);
+    }
+    if (outcome is! Ran) await liveText?.withdraw();
+    return outcome;
+  } finally {
+    liveText?.close();
   }
-  switch (outcome) {
-    case Ran():
-      liveText?.close();
-    case NothingRan() || StoppedPartway():
-      await liveText?.withdraw();
-  }
-  return outcome;
 }
 
 /// The most a call's piece entries may hold together, counted as their

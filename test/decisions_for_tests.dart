@@ -1,14 +1,11 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:checked_json/checked_json.dart';
-import 'package:is_account_vocabulary/is_account_vocabulary.dart';
 import 'package:is_action_vocabulary/is_action_vocabulary.dart';
 import 'package:is_agent_loop_entries/is_agent_loop_entries.dart';
 import 'package:is_claude_code_driver/is_claude_code_driver.dart'
     show claudeCodeDriver;
 import 'package:is_content_id/is_content_id.dart';
-import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart';
 import 'package:is_driver_vocabulary/is_driver_vocabulary.dart'
     show FileDriver, ModelDriver;
 import 'package:is_flight_director_entries/is_flight_director_entries.dart';
@@ -25,55 +22,6 @@ final chatGptDriver = ModelDriver.declared(
   DriverName.parse('chat-gpt-driver')!,
 )!;
 
-/// A flight rule that lets a model call's text stream to a conversation on
-/// xflow while the call runs.
-final GrantToStreamModelText streamGrant = () {
-  PostShape shape(Map<String, Object?> body) => PostShape.fromJson(
-    JsonValue.parse({
-      'platform': 'xflow',
-      'driver': 'xflow-driver',
-      'toConversation': {'pinned': 'conversation'},
-      'escapeTables': {'plain': <String, Object?>{}},
-      'templates': {
-        'body': {
-          'object': {
-            ...body,
-            'at': {'streamPosition': <String, Object?>{}},
-          },
-        },
-      },
-      'body': 'body',
-      'maxRequestsPerPost': 1,
-    }),
-  );
-  return GrantToStreamModelText.of(
-    piece: shape({
-      'text': {
-        'text': {
-          'escape': 'plain',
-          'maxLength': 200,
-          'nonEmpty': true,
-          'source': 'post',
-        },
-      },
-    }),
-    retraction: shape({
-      'kind': {'literal': 'retraction'},
-    }),
-    end: shape({
-      'kind': {'literal': 'end'},
-    }),
-    to: PostEndpoint.of(PlatformName.parse('xflow')!, {
-      PinName.parse('conversation')!: 'c',
-    })!,
-    asAccount: Account.parse('xflow-bot')!,
-    by: AllowedByRow(
-      RuleName.parse('xflow-streams')!,
-      rules: EntryId.parse('c1' * 32)!,
-    ),
-  )!;
-}();
-
 final _suit = NumberedSuit.of(Agency.parse('test')!, 1)!;
 
 /// The flight director's decision on a proposal of [action] on [trajectory],
@@ -81,15 +29,15 @@ final _suit = NumberedSuit.of(Agency.parse('test')!, 1)!;
 /// [previous], then answered. A model call is allowed as [granted] to
 /// [modelDriver], its request and pieces being [entries] as the logbook
 /// stores them, and a read to the suit's file driver; either is denied with
-/// [refused] when given. An allowed model call's text may stream as [stream]
-/// says, and not when it is null. `proposed` is the proposal's entry id.
+/// [refused] when given. An allowed model call's text may go out live when
+/// [streams] says so. `proposed` is the proposal's entry id.
 ({Uint8List body, EntryId proposed}) decided(
   Action<Object> action, {
   required TrajectoryId trajectory,
   List<Uint8List> entries = const [],
   CallSettingsGranted? granted,
   ModelDriver? modelDriver,
-  GrantToStreamModelText? stream,
+  bool streams = false,
   DenialReason? refused,
   ObjectId? previous,
 }) {
@@ -109,7 +57,7 @@ final _suit = NumberedSuit.of(Agency.parse('test')!, 1)!;
       },
       granted ?? (throw ArgumentError('a granted call needs its settings')),
       driver: modelDriver ?? claudeCodeDriver,
-      stream: stream,
+      streams: streams,
       validUntil: validUntil,
       reliedOn: const [],
     ),
@@ -140,7 +88,7 @@ final _suit = NumberedSuit.of(Agency.parse('test')!, 1)!;
   List<Uint8List> entries = const [],
   CallSettingsGranted? granted,
   ModelDriver? modelDriver,
-  GrantToStreamModelText? stream,
+  bool streams = false,
   DenialReason? refused,
   ObjectId? previous,
 }) => decided(
@@ -149,7 +97,7 @@ final _suit = NumberedSuit.of(Agency.parse('test')!, 1)!;
   entries: entries,
   granted: granted,
   modelDriver: modelDriver,
-  stream: stream,
+  streams: streams,
   refused: refused,
   previous: previous,
 );

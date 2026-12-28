@@ -233,7 +233,8 @@ sends the same `--effort` (an `ultra` grant and a `max` grant share one).
     empty one takes back what was shown, as when Claude Code asks again after
     an overload.
   - Messages go one at a time, each at least a second after the last one's
-    answer. A lost one is not sent again, since the next holds its text.
+    answer. When nobody was listening, or no answer came in 2 seconds, the
+    newest text goes again.
   - Every run of a call starts with an empty text, since a process can't tell
     whether an earlier one left text for the same call.
   - A call that fails takes back its text before its outcome, waiting at most
@@ -241,8 +242,7 @@ sends the same `--effort` (an `ultra` grant and a `max` grant share one).
   - Text over 64 KiB is not sent live. Blank text alone isn't either.
   - The text is a preview: the outcome holds the whole answer. When the
     logbook refuses a message, the driver logs it and sends no more, and the
-    call goes on. With no answer in 2 seconds, it logs the first and goes on
-    sending.
+    call goes on.
 - **A reply** is the `result` event's text: a `CutOffModelOutput` when its
   `stop_reason` is `max_tokens` or `model_context_window_exceeded`, a
   `FinishedModelOutput` otherwise. A model message that calls the offered tools
