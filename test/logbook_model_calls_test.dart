@@ -12,7 +12,7 @@ import 'package:is_flight_director_entries/is_flight_director_entries.dart';
 import 'package:is_flight_rules/is_flight_rules.dart';
 import 'package:is_logbook_client/is_logbook_client.dart';
 import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart'
-    show Kind, LiveTextPassed, TakeBody, TakeNonce, UserId;
+    show Kind, LiveTextPassed, NobodyListening, TakeBody, TakeNonce, UserId;
 import 'package:is_model_vocabulary/is_model_vocabulary.dart';
 import 'package:is_node_vocabulary/is_node_vocabulary.dart';
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
@@ -596,6 +596,35 @@ void main() {
         ]);
         expect(outcome, isA<StoppedPartway>());
         expect(sent, ['', 'Hel', '']);
+      });
+
+      test('is sent no more once the call has answered, though nobody '
+          'listened', () async {
+        final driver = await fake.start(
+          fake.script([init([]), delta('Hello'), result('Hello')]),
+        );
+        addTearDown(driver.close);
+        final (call, get) = allowedRequest(hi, startingModel);
+        var sent = 0;
+        final outcome = await askAsAllowed(
+          call,
+          get: get,
+          driver: driver,
+          liveText: LiveTextSender(
+            decision: call.decision,
+            pass: (_, _) async {
+              sent++;
+              return const LiveTextAnswered(NobodyListening());
+            },
+            log: fail,
+            wait: (_) => Future.delayed(const Duration(milliseconds: 5)),
+          ),
+        );
+        expect(outcome, isA<Ran<ModelOutput>>());
+        final sentByTheAnswer = sent;
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        expect(sentByTheAnswer, greaterThan(0));
+        expect(sent, sentByTheAnswer);
       });
 
       test('of a call that answers stays', () async {

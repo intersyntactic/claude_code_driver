@@ -98,7 +98,7 @@ final class LiveTextSender {
   void close() => _stopped = true;
 
   void _send() {
-    if (_newest() != null) _sending ??= _sendNewest();
+    if (_sending == null && _newest() != null) _sending = _sendNewest();
   }
 
   /// Sends the newest text, one message at a time, until there is none.
@@ -122,7 +122,8 @@ final class LiveTextSender {
   /// Half a character at its end is left for the message that has the rest.
   /// Blank text shows nothing, so it is sent as empty.
   LiveText? _newest() {
-    if (_stopped) return null;
+    // Each UTF-16 unit is a byte or more, so this is over without encoding.
+    if (_stopped || _text.length > LiveText.maxBytes) return null;
     final end =
         _text.isNotEmpty &&
             (_text.codeUnitAt(_text.length - 1) & 0xFC00) == 0xD800

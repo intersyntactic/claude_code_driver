@@ -285,6 +285,10 @@ void main() {
       await settle();
       expect(done, isTrue);
       await answered();
+      for (final rest in rests) {
+        if (!rest.isCompleted) rest.complete();
+      }
+      await settle();
       expect(sent, ['', 'one']);
     });
 
