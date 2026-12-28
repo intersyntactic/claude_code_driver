@@ -27,9 +27,14 @@ jobs:
       - uses: actions/checkout@v7
       - uses: dart-lang/setup-dart@v1
       - run: dart pub get
-      # The probes are a package of their own, which the analysis also reads.
+      # The probes are a package of their own. Each is analyzed apart: run on
+      # the folder above both, `dart analyze` leaves out is_lint_rules'
+      # findings for the driver and still says "No issues found".
+      # https://github.com/dart-lang/sdk/issues/65228
+      - run: dart analyze --fatal-infos lib bin test
       - run: dart pub get
         working-directory: experiments/probes
       - run: dart analyze --fatal-infos
+        working-directory: experiments/probes
       - run: dart test
       - run: dart pub publish --dry-run
