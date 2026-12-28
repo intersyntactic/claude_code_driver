@@ -238,7 +238,7 @@ sends the same `--effort` (an `ultra` grant and a `max` grant share one).
   - Every run of a call starts with an empty text, since a process can't tell
     whether an earlier one left text for the same call.
   - A call that fails takes back its text before its outcome, waiting at most
-    3 seconds.
+    5 seconds.
   - Text over 64 KiB is not sent live. Blank text alone isn't either.
   - The text is a preview: the outcome holds the whole answer. When the
     logbook refuses a message, the driver logs it and sends no more, and the

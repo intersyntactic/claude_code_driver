@@ -40,7 +40,7 @@ final class LiveTextSender {
   static const answerLimit = Duration(seconds: 2);
 
   /// The longest [withdraw] holds up the call's outcome.
-  static const withdrawalLimit = Duration(seconds: 3);
+  static const withdrawalLimit = Duration(seconds: 5);
 
   final EntryId decision;
   final PassesLiveText _pass;
