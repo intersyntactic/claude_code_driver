@@ -3,7 +3,7 @@ description: >-
   intersyntactic's Claude Code driver: takes the model calls the flight
   director allows it from the logbook and asks them through
   claude_code_as_model under a Claude Code seat, with every built-in tool
-  switched off, holding the seat's token so no loop or logbook ever sees it.
+  switched off, holding each account's credential so no loop or logbook ever sees it.
 version: 0.20.0
 repository: https://github.com/intersyntactic/claude_code_driver
 

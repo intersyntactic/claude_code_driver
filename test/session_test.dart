@@ -212,7 +212,7 @@ void main() {
     expect(
       log,
       contains(
-        '$seat $haiku: ended a kept session that waited 30 min 4 s: '
+        '$teamAccount $haiku: ended a kept session that waited 30 min 4 s: '
         'it reached its lifetime',
       ),
     );

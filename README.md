@@ -90,7 +90,7 @@ claude -p --tools "" --restricted --safe-mode --strict-mcp-config \
   --include-partial-messages --model <model>
 ```
 
-What the flight director approves is the seat and model it grants, and the system
+What the flight director approves is the account and model it grants, and the system
 prompt and request the loop wrote to the logbook, each passed verbatim. The
 rest of the command line is a constant of this driver's commit. So is the
 one paragraph added after the system prompt (below).
@@ -107,11 +107,11 @@ at most once per process. Then it:
   the call's own trajectory's chain, checks the joined texts against their
   sha256, and reads the request as `{tools, items}`. Anything that fails
   there is `NothingRan`, since nothing has been sent;
-- asks as the grant says: its seat and its model;
+- asks as the grant says: its account and its model;
 - writes the outcome after its take.
 
 A call is a read in the take loop's sense: a later process finishes an
-earlier one's unfinished call by asking again, at the cost of the seat's
+earlier one's unfinished call by asking again, at the cost of the account's
 allowance for a second ask.
 
 **Effort.** A grant may carry an effort level, the person's choice. The
@@ -135,7 +135,7 @@ sends the same `--effort` (an `ultra` grant and a `max` grant share one).
   measured, the second of two cold calls of about 36k tokens read 0 tokens
   from the cache with a folder per call and 36,018 with one folder. With
   every tool off, nothing is written there.
-- **Nothing of the driver's own environment** but `PATH`. The seat's token
+- **Nothing of the driver's own environment** but `PATH`. The account's credential
   goes in as `CLAUDE_CODE_OAUTH_TOKEN`, readable only by the driver's user.
 - **The approved bytes, verbatim, then one fixed paragraph.**
   `systemPrompt` goes to Claude Code in the `initialize` control request,
@@ -230,7 +230,7 @@ sends the same `--effort` (an `ultra` grant and a `max` grant share one).
   text, each call's id, its name with `mcp__tools__` taken off, and its
   input encoded once by the driver. Its usage is what the message's own
   events report. The stream never names the context window, so its
-  `contextWindow` is the one the same seat and model's latest whole reply
+  `contextWindow` is the one the same account and model's latest whole reply
   named, and null until one has.
 - **Usage.** A reply's `ModelUsage` is the last model call of the run
   (the last of `usage.iterations`, or the run's totals when none is
@@ -249,7 +249,7 @@ sends the same `--effort` (an `ultra` grant and a `max` grant share one).
   summarised conversation, a call to a tool not offered, or built-in tools
   at init (which is logged as an alarm). A cut-off reply is still `Ran`.
 - **Ten minutes** at most, then the process is killed.
-- The seat is chosen per call. Concurrent calls share its limits.
+- The account is chosen per call. Concurrent calls share its limits.
 
 ## Spares
 
@@ -278,7 +278,7 @@ call only writes its messages.
   kept spare that waited 30 min 0 s: it reached its lifetime`. The other
   reasons are `claude code had exited`, `more were kept than allowed` and
   `a new spare replaced it`. `close()` ends spares without a line.
-- **The token waits with it.** A spare holds the seat's token in its
+- **The token waits with it.** A spare holds the account's credential in its
   environment the way a running call does, in a folder only the driver's
   user can enter.
 
@@ -310,7 +310,7 @@ after the first starts Claude Code.
   `compact_boundary` event stops the call all the same.
 - At most `n` sessions wait, the least recently used ended first; one idle
   for `sessionLifetime` (30 minutes) is ended then, whether or not another
-  call comes. Each holds the seat's token as a spare does.
+  call comes. Each holds the account's credential as a spare does.
 - A session that ends without being continued is logged with its account
   and model, how long it was idle and why: `… ended a kept session that
   waited 30 min 0 s: it reached its lifetime`, or `claude code had

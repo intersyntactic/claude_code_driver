@@ -137,7 +137,7 @@ final class ModelCallTakeEntries
 
   /// A model call changes nothing in the world, so a later driver process
   /// finishes an earlier one's unfinished call by asking again, rather than
-  /// recording that it may have run. The cost is the seat's allowance for a
+  /// recording that it may have run. The cost is the account's allowance for a
   /// second ask.
   @override
   bool onlyReads(ModelCallToTake action) => true;
