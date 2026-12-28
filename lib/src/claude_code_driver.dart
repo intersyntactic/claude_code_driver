@@ -382,7 +382,10 @@ final class ClaudeCodeDriver {
   ) => switch (result) {
     claude_code.Answered(:final mediaRemoved) ||
     claude_code.ToolsProposed(:final mediaRemoved) => mediaRemoved,
-    _ => null,
+    claude_code.Refused() ||
+    claude_code.Failed() ||
+    claude_code.ApiFailed() ||
+    claude_code.DeadlineHit() => null,
   };
 
   /// [result] as the outcome the logbook keeps. [window] is the context

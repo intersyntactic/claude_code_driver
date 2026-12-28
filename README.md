@@ -232,7 +232,8 @@ sends the same `--effort` (an `ultra` grant and a `max` grant share one).
   asks again after an overload. Whether a piece leaves the machine is the
   flight director's to decide.
   - A piece holds what arrived since the one before it, and goes at least a
-    second after it. The driver can't see whether a piece is granted, so it
+    second after it. Blank text alone waits for the next, since it can't be
+    posted. The driver can't see whether a piece is granted, so it
     waits for no grant.
   - Every run of a call starts with a retraction, since a process can't tell
     whether an earlier one left text for the same call.

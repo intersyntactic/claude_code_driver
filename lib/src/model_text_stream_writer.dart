@@ -3,6 +3,8 @@ import 'dart:convert';
 
 import 'package:checked_json/checked_json.dart';
 import 'package:is_content_id/is_content_id.dart';
+import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart'
+    show PostText;
 import 'package:is_driver_unit_take_loop/is_driver_unit_take_loop.dart';
 import 'package:is_logbook_client/is_logbook_client.dart';
 import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart'
@@ -113,24 +115,27 @@ final class ModelTextStreamWriter {
     });
   }
 
-  /// The unwritten text as a piece, or null when there is none to write. The
-  /// first half of a character split between two parts stays unwritten until
-  /// its second half arrives.
+  /// The unwritten text as a piece, or null when there is none to write.
+  /// Blank text ([PostText]) stays unwritten and leads the next piece: it
+  /// can't be posted, and the flight director grants no text after a piece
+  /// it refuses. So does the first half of a character split between two
+  /// parts, until its second half arrives.
   ModelTextPiece? _takePiece() {
     final text = _unwritten;
     final split =
         text.isNotEmpty && (text.codeUnitAt(text.length - 1) & 0xFC00) == 0xD800
         ? text.length - 1
         : text.length;
-    final piece = ModelTextPiece.of(
+    final whole = replaceNonInterchangeCharacters(text.substring(0, split));
+    if (PostText.parse(whole) == null) return null;
+    _unwritten = text.substring(split);
+    return ModelTextPiece.of(
       proposed: proposed,
       decision: decision,
       nonce: nonce,
       seq: _seq,
-      text: replaceNonInterchangeCharacters(text.substring(0, split)),
-    );
-    if (piece != null) _unwritten = text.substring(split);
-    return piece;
+      text: whole,
+    )!; // not blank, and the retraction before it took seq 0
   }
 
   Future<void> _send(ModelTextStreamEntry entry) async {

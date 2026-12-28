@@ -187,18 +187,19 @@ final class ModelCallTakeEntries
 /// logbook through [get] ([readModelRequestTexts]), then asks through
 /// [driver] as its grant says. The grant's effort is sent as Claude Code's
 /// `--effort`; with none, the model's own default applies. [stream], when
-/// given, writes the reply's text as it arrives, from when the model is about
-/// to be asked.
+/// given, writes the reply's text as it arrives. It is opened before anything
+/// is read, so a call that then fails still withdraws the text an earlier
+/// process left.
 Future<Outcome<ModelOutput>> askAsAllowed(
   ModelCallToTake call, {
   required GetsEntry get,
   required ClaudeCodeDriver driver,
   ModelTextStreamWriter? stream,
 }) async {
+  stream?.open();
   switch (await readModelRequestTexts(call, get)) {
     case Ran(output: (:final systemPrompt, :final request)):
       final ModelAndAccount(:account, :model) = call.granted.settings;
-      stream?.open();
       return driver.ask(
         account,
         model,

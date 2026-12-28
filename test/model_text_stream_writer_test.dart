@@ -144,6 +144,19 @@ void main() {
     expect(sent.last, '2 \u{1F600}');
   });
 
+  test('holds back blank text, which cannot be posted, to lead the next '
+      'piece', () async {
+    stream.open();
+    await recorded();
+    stream.add('One.');
+    await recorded();
+    stream.add('\n\n');
+    await rested();
+    expect(sent, hasLength(2));
+    stream.add('Two.');
+    expect(sent.last, '2 \n\nTwo.');
+  });
+
   test('close waits for the entry being written, and writes no more', () async {
     stream.open();
     await recorded();
