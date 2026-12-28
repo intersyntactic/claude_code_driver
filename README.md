@@ -225,21 +225,24 @@ sends the same `--effort` (an `ultra` grant and a `max` grant share one).
 - **The logbook holds what was given to `claude -p`**, not the exact wire to
   Anthropic: Claude Code adds context of its own, such as an environment
   note and the date.
-- **The text streams when the allow says so.** While such a call answers,
-  the driver writes its text to the logbook as `model-text-piece` entries,
-  each attached to the decision that allowed the call, and
-  `model-text-retracted` when Claude Code withdraws what it sent, as when it
-  asks again after an overload. Whether a piece leaves the machine is the
-  flight director's to decide.
-  - A piece holds what arrived since the one before it, and goes at least a
-    second after it. Blank text alone waits for the next, since it can't be
-    posted. The driver can't see whether a piece is granted, so it
-    waits for no grant.
-  - Every run of a call starts with a retraction, since a process can't tell
+- **The text goes out live when the allow says so.** While such a call
+  answers, the driver sends its text to the logbook service, which passes it
+  to whoever the flight director lets show it and stores none of it. The
+  driver never learns who that is.
+  - Each message is the whole text so far and replaces the one before. An
+    empty one takes back what was shown, as when Claude Code asks again after
+    an overload.
+  - Messages go one at a time, each at least a second after the last one's
+    answer. A lost one is not sent again, since the next holds its text.
+  - Every run of a call starts with an empty text, since a process can't tell
     whether an earlier one left text for the same call.
-  - The pieces are a preview. The outcome holds the whole answer and comes
-    after the last of them. When the logbook doesn't take an entry, the
-    driver logs it and writes no more, and the call goes on.
+  - A call that fails takes back its text before its outcome, waiting at most
+    3 seconds.
+  - Text over 64 KiB is not sent live. Blank text alone isn't either.
+  - The text is a preview: the outcome holds the whole answer. When the
+    logbook refuses a message, the driver logs it and sends no more, and the
+    call goes on. With no answer in 2 seconds, it logs the first and goes on
+    sending.
 - **A reply** is the `result` event's text: a `CutOffModelOutput` when its
   `stop_reason` is `max_tokens` or `model_context_window_exceeded`, a
   `FinishedModelOutput` otherwise. A model message that calls the offered tools

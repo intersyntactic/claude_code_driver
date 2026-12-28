@@ -121,6 +121,10 @@ Future<void> main() async {
     entries: ModelCallTakeEntries(run, user, stdout.writeln),
     subscribe: reader.subscribe,
     write: LogbookWriter(writeSocket).write,
+    passLiveText: LogbookWriter(
+      writeSocket,
+      timeout: LiveTextSender.answerLimit,
+    ).passLiveText,
     get: reader.get,
     driver: driver,
     log: stdout.writeln,
