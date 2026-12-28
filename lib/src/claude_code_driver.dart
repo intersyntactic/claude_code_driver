@@ -180,8 +180,9 @@ final class ClaudeCodeDriver {
 
   /// Asks [model] as [account] at [effort], given [systemPrompt] and
   /// [request]. No [effort] is the model's own default. The reply comes
-  /// whole in the outcome: streamed text can be retracted when Claude Code
-  /// retries, so none is handed out before it is final.
+  /// whole in the outcome. [onText] is given its text as it arrives, a
+  /// preview only: [onTextRetracted] is called when all of it so far is
+  /// withdrawn, as when Claude Code asks the model again after an overload.
   ///
   /// Nothing that goes wrong in it escapes: an error it doesn't expect is
   /// logged as an alarm and answered [StoppedPartway], since the model may
@@ -193,9 +194,19 @@ final class ClaudeCodeDriver {
     String systemPrompt,
     ModelRequest request, {
     Effort? effort,
+    void Function(String text)? onText,
+    void Function()? onTextRetracted,
   }) async {
     try {
-      return await _ask(account, model, systemPrompt, request, effort: effort);
+      return await _ask(
+        account,
+        model,
+        systemPrompt,
+        request,
+        effort: effort,
+        onText: onText,
+        onTextRetracted: onTextRetracted,
+      );
     } on Object catch (e) {
       final why = 'the driver failed: ${_clip('$e')}';
       _log('ALARM: $why');
@@ -209,6 +220,8 @@ final class ClaudeCodeDriver {
     String systemPrompt,
     ModelRequest request, {
     required Effort? effort,
+    required void Function(String text)? onText,
+    required void Function()? onTextRetracted,
   }) async {
     final credential = _credentials[account];
     if (credential == null) return NothingRan('no credential for $account');
@@ -259,6 +272,8 @@ final class ClaudeCodeDriver {
         deadline: _limit,
         keepAfterAnswer: keep,
         stop: null,
+        onText: onText,
+        onTextRetracted: onTextRetracted,
         log: log,
       );
     } else {
@@ -297,6 +312,8 @@ final class ClaudeCodeDriver {
         deadline: _limit,
         keepAfterAnswer: keep,
         stop: null,
+        onText: onText,
+        onTextRetracted: onTextRetracted,
         log: log,
       );
     }
@@ -306,28 +323,20 @@ final class ClaudeCodeDriver {
     // claude_code_as_model checks this too; the driver checks again, so a
     // change in claude_code_as_model can't open a tool without the driver
     // noticing.
-    if (initTools != null &&
+    final toolsNotOffered =
+        initTools != null &&
         !_same(initTools.toSet(), offered) &&
-        (result is claude_code.Answered ||
-            result is claude_code.ToolsProposed)) {
-      final why = _kept('claude code offered tools: ${initTools.join(' ')}');
-      log('ALARM: $why, and claude_code_as_model let it through');
-      if (result case claude_code.Answered(kept: final kept?)) {
-        await kept.end();
-      }
-      return StoppedPartway(why: why, done: null);
-    }
-    if (result case claude_code.Answered(
-      usage: claude_code.RunUsage(contextWindow: final window?),
-    )) {
-      _contextWindows[(account, model)] = window;
-    }
-    // Claude Code dropped an image it could not process and asked again
-    // without saying which, so the reply may describe an image the model
-    // never saw.
+        (result is claude_code.Answered || result is claude_code.ToolsProposed);
     final removed = _imagesRemoved(result);
     final Outcome<ModelOutput> outcome;
-    if (removed != null) {
+    if (toolsNotOffered) {
+      final why = _kept('claude code offered tools: ${initTools.join(' ')}');
+      log('ALARM: $why, and claude_code_as_model let it through');
+      outcome = StoppedPartway(why: why, done: null);
+    } else if (removed != null) {
+      // Claude Code dropped an image it could not process and asked again
+      // without saying which, so the reply may describe an image the model
+      // never saw.
       final why =
           'claude code removed an image it could not process '
           '(${removed.wire ?? 'no reason given'}), so the model answered '
@@ -335,11 +344,16 @@ final class ClaudeCodeDriver {
       log(why);
       outcome = StoppedPartway(why: why, done: null);
     } else {
+      if (result case claude_code.Answered(
+        usage: claude_code.RunUsage(contextWindow: final window?),
+      )) {
+        _contextWindows[(account, model)] = window;
+      }
       outcome = _outcomeOf(result, _contextWindows[(account, model)]);
     }
     if (result case claude_code.Answered(kept: final kept?)) {
-      // A session whose conversation lost an image is not continued.
-      if (_closed || removed != null) {
+      // A session whose reply was not used is not continued.
+      if (_closed || toolsNotOffered || removed != null) {
         await kept.end();
       } else {
         _keepSession(_Kept(kept, key, _clock()));

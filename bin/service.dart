@@ -123,6 +123,7 @@ Future<void> main() async {
     write: LogbookWriter(writeSocket).write,
     get: reader.get,
     driver: driver,
+    log: stdout.writeln,
   );
   stdout.writeln(
     'taking model calls allowed to ${claudeCodeDriver.name} from the '

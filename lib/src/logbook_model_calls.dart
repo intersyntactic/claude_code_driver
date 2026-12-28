@@ -15,6 +15,7 @@ import 'package:is_node_vocabulary/is_node_vocabulary.dart';
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
 
 import 'claude_code_driver.dart';
+import 'model_text_stream_writer.dart';
 
 /// The one driver this program serves. It asks only through Claude Code
 /// seats, so it never takes a call allowed to another model driver.
@@ -29,14 +30,19 @@ final claudeCodeDriver = ModelDriver.declared(
 final class ModelCallToTake {
   const ModelCallToTake._({
     required this.trajectory,
+    required this.decision,
     required this.proposed,
     required this.request,
     required this.granted,
+    required this.streamsText,
   });
 
   /// The trajectory whose chain the decision is on, as the logbook says,
   /// never as the decision's body says.
   final TrajectoryId trajectory;
+
+  /// The decision entry itself, which the call's streamed text attaches to.
+  final EntryId decision;
 
   /// The proposal the decision answers, which the outcome names.
   final EntryId proposed;
@@ -46,6 +52,10 @@ final class ModelCallToTake {
 
   /// The account, model and effort the call goes out as.
   final CallSettingsGranted granted;
+
+  /// Whether the flight director lets the call's text be written while it is
+  /// answering. When it doesn't, none is.
+  final bool streamsText;
 
   /// [entry] read as a model call allowed to [claudeCodeDriver]. Null when
   /// it is not a decision, is a deny, or is an allow to another driver, all
@@ -77,15 +87,17 @@ final class ModelCallToTake {
       (
         ForThisDriver(
           entry: FlightDirectorDecisionOnAction(:final proposed),
-          allow: AllowedModelCall(:final call, :final granted),
+          allow: AllowedModelCall(:final call, :final granted, :final stream),
         ),
         final trajectory?,
       ) =>
         ModelCallToTake._(
           trajectory: trajectory,
+          decision: EntryId.parse(entry.id.hex)!, // both are a sha256 in hex
           proposed: proposed,
           request: call.request,
           granted: granted,
+          streamsText: stream != null,
         ),
       (ForThisDriver(), _) => () {
         log(
@@ -112,6 +124,7 @@ final class ModelCallTakeEntries
     : _serving = OtherDriverProcessServing.of(
         claudeCodeDriver.name,
         run,
+        streamsModelText: true,
       )!; // a model driver is no program driver
 
   final OtherDriverProcessServing _serving;
@@ -173,21 +186,27 @@ final class ModelCallTakeEntries
 /// Carries out [call]: reads its system prompt and request from the
 /// logbook through [get] ([readModelRequestTexts]), then asks through
 /// [driver] as its grant says. The grant's effort is sent as Claude Code's
-/// `--effort`; with none, the model's own default applies.
+/// `--effort`; with none, the model's own default applies. [stream], when
+/// given, writes the reply's text as it arrives, from when the model is about
+/// to be asked.
 Future<Outcome<ModelOutput>> askAsAllowed(
   ModelCallToTake call, {
   required GetsEntry get,
   required ClaudeCodeDriver driver,
+  ModelTextStreamWriter? stream,
 }) async {
   switch (await readModelRequestTexts(call, get)) {
     case Ran(output: (:final systemPrompt, :final request)):
       final ModelAndAccount(:account, :model) = call.granted.settings;
+      stream?.open();
       return driver.ask(
         account,
         model,
         systemPrompt,
         request,
         effort: call.granted.effort,
+        onText: stream?.add,
+        onTextRetracted: stream?.retract,
       );
     case NothingRan(:final why) || StoppedPartway(:final why):
       return NothingRan(why);
@@ -332,19 +351,44 @@ GetsEntry retryingBriefFailures(
 /// The take loop that carries out every model call the flight director allows
 /// [claudeCodeDriver], asking through [driver] and reading each call's
 /// texts through [get], retrying its brief failures
-/// ([retryingBriefFailures]).
+/// ([retryingBriefFailures]). A call whose allow lets its text stream has it
+/// written through [write] while it answers ([ModelTextStreamWriter]), the
+/// last of it before the outcome; [log] gets why that stopped early.
 DriverUnitTakeLoop<ModelCallToTake, ModelOutput> takeLoopOfAllowedModelCalls({
   required ModelCallTakeEntries entries,
   required SubscribesToEntries subscribe,
   required WritesEntry write,
   required GetsEntry get,
   required ClaudeCodeDriver driver,
+  required void Function(String line) log,
   void Function(TakeLoopProblem problem) onProblem = writeProblemToStderr,
-}) => DriverUnitTakeLoop(
-  entries: entries,
-  subscribe: subscribe,
-  write: write,
-  perform: (call) =>
-      askAsAllowed(call, get: retryingBriefFailures(get), driver: driver),
-  onProblem: onProblem,
-);
+}) {
+  late final DriverUnitTakeLoop<ModelCallToTake, ModelOutput> loop;
+  return loop = DriverUnitTakeLoop(
+    entries: entries,
+    subscribe: subscribe,
+    write: write,
+    perform: (call) async {
+      final stream = call.streamsText
+          ? ModelTextStreamWriter(
+              proposed: call.proposed,
+              decision: call.decision,
+              nonce: loop.nonce,
+              write: write,
+              log: log,
+            )
+          : null;
+      try {
+        return await askAsAllowed(
+          call,
+          get: retryingBriefFailures(get),
+          driver: driver,
+          stream: stream,
+        );
+      } finally {
+        await stream?.close();
+      }
+    },
+    onProblem: onProblem,
+  );
+}

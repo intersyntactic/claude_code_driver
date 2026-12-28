@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:checked_json/checked_json.dart';
 import 'package:is_action_vocabulary/is_action_vocabulary.dart';
 import 'package:is_agent_loop_entries/is_agent_loop_entries.dart';
 import 'package:is_claude_code_driver/is_claude_code_driver.dart';
@@ -13,7 +14,7 @@ import 'package:is_flight_director_entries/is_flight_director_entries.dart';
 import 'package:is_logbook_service/is_logbook_service.dart';
 import 'package:is_logbook_client/is_logbook_client.dart';
 import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart'
-    show Kind, SenderWritableKind;
+    show AttachedBody, Kind, SenderWritableKind;
 import 'package:is_model_vocabulary/is_model_vocabulary.dart';
 import 'package:is_node_vocabulary/is_node_vocabulary.dart';
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
@@ -64,7 +65,10 @@ void main() {
           '$userName users-assigned-to-trajectory model-request '
           'model-request-piece action-proposed-by-agent-loop '
           'flight-director-decision-on-action take outcome-of-proposed-action '
-          'driver-process-serving driver-version-expected\n'
+          'driver-process-serving driver-version-expected '
+          'model-text-piece model-text-retracted\n'
+          'attaches-as: model-text-piece $userName\n'
+          'attaches-as: model-text-retracted $userName\n'
           'reads: $userName *\n'
           'driver: claude-code-driver '
           '$userName=intersyntactic-claude-code-driver.service\n',
@@ -126,8 +130,13 @@ void main() {
 
   /// Writes a call saying [said] after [tip], as a loop writes it: its model
   /// request in pieces, then its proposal. Then the flight director's allow
-  /// of it. The proposal is the chain's new tip.
-  Future<ObjectId> allowedCall(String said, {required ObjectId after}) async {
+  /// of it, its text streamed as [stream] says. The proposal is the chain's
+  /// new tip.
+  Future<ObjectId> allowedCall(
+    String said, {
+    required ObjectId after,
+    GrantToStreamModelText? stream,
+  }) async {
     var tip = after;
     final written = <Uint8List>[];
     Future<ObjectId> extend(SenderWritableKind kind, String body) async {
@@ -168,6 +177,7 @@ void main() {
         rules: EntryId.parse('c1' * 32)!,
       ),
       previous: requestEntry,
+      stream: stream,
     );
     final proposal = await extend(
       ActionProposedByAgentLoop.kind,
@@ -196,6 +206,7 @@ void main() {
       write: writer.write,
       get: reader.get,
       driver: driver,
+      log: logged.add,
       onProblem: (p) => fail('$p'),
     );
     final running = takeLoop.run();
@@ -226,9 +237,96 @@ void main() {
     // The driver's serving entry came first, naming this run.
     final [serving] = await firstOf(Kind.driverProcessServing)
         .timeout(const Duration(seconds: 5));
-    expect(DriverProcessServing.fromEntryBody(serving.body).run, run);
+    expect(
+      DriverProcessServing.fromEntryBody(serving.body),
+      isA<OtherDriverProcessServing>()
+          .having((s) => s.run, 'run', run)
+          .having((s) => s.streamsModelText, 'streamsModelText', isTrue),
+    );
     expect(logged, isEmpty);
   });
+
+  for (final (name, stream) in [
+    ('streams an answer\'s text before its outcome', streamGrant),
+    ('streams no text when the allow does not say so', null),
+  ]) {
+    test(name, () async {
+      final proposal = await allowedCall(
+        'Hi',
+        after: await startTrajectory(),
+        stream: stream,
+      );
+      final driver = await fake.start(
+        fake.script([
+          init([]),
+          for (final part in ['One', ' two', ' three']) delta(part),
+          result('One two three'),
+        ], pause: const Duration(milliseconds: 600)),
+      );
+      addTearDown(driver.close);
+      final takeLoop = takeLoopOfAllowedModelCalls(
+        entries: ModelCallTakeEntries(run, me, fail),
+        subscribe: reader.subscribe,
+        write: writer.write,
+        get: reader.get,
+        driver: driver,
+        log: fail,
+        onProblem: (p) => fail('$p'),
+      );
+      final running = takeLoop.run();
+      final [outcome] = await firstOf(Kind.outcomeOfProposedAction)
+          .timeout(const Duration(seconds: 15));
+      await takeLoop.close();
+      await running;
+
+      // Every entry of the stream's kinds, up to the outcome and past it.
+      final kinds = {
+        ModelTextPiece.kind,
+        ModelTextRetracted.kind,
+        Kind.outcomeOfProposedAction,
+      };
+      final written = <Entry>[];
+      await for (final item in reader.subscribe(kinds: kinds)) {
+        if (item is CaughtUp) break;
+        if (item case final Entry entry) written.add(entry);
+      }
+      expect(written.last.id, outcome.id, reason: 'no text after the outcome');
+      final streamed = written.sublist(0, written.length - 1);
+      if (stream == null) {
+        expect(streamed, isEmpty);
+        return;
+      }
+
+      final [decision] = await firstOf(FlightDirectorDecisionOnAction.kind);
+      final entries = [
+        for (final entry in streamed)
+          () {
+            expect(entry.trajectory, TrajectoryId.parse(trajectory));
+            final attached = AttachedBody.parse(entry.body)!;
+            expect(attached.parent, decision.id);
+            final json = JsonObject.decode(utf8.decode(attached.rest));
+            return entry.kind == ModelTextPiece.kind
+                ? ModelTextPiece.fromJson(json)
+                : ModelTextRetracted.fromJson(json);
+          }(),
+      ];
+      expect(
+        [for (final entry in entries) entry.seq],
+        [for (var n = 0; n < entries.length; n++) n],
+      );
+      for (final entry in entries) {
+        expect(entry.proposed, EntryId.parse(proposal.hex));
+        expect(entry.decision, EntryId.parse(decision.id.hex));
+        expect(entry.nonce, takeLoop.nonce);
+      }
+      expect(entries.first, isA<ModelTextRetracted>());
+      final text = [
+        for (final entry in entries.skip(1)) (entry as ModelTextPiece).text,
+      ];
+      expect(text, hasLength(greaterThan(1)));
+      expect('One two three', startsWith(text.join()));
+    });
+  }
 
   group('text from Claude Code that JSON can\'t carry', () {
     // U+FDD0 raw, U+FDD0 as an escape, and a lone surrogate, which can only
@@ -253,6 +351,7 @@ void main() {
           write: writer.write,
           get: reader.get,
           driver: driver,
+          log: fail,
           onProblem: (p) => fail('$p'),
         );
         final running = takeLoop.run();
